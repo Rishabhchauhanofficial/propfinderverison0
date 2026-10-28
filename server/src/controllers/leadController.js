@@ -17,7 +17,7 @@ export const listLeads = wrap(async (req, res) => {
   if (LEAD_STATUSES.includes(str(req.query.status))) filter.status = str(req.query.status);
   if (isId(req.query.property)) filter.property = req.query.property;
   const [items, total, byStatus] = await Promise.all([
-    Lead.find(filter).populate('property', 'title slug price listingType city locality').sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Lead.find(filter).populate('property', 'title slug placeSlug price listingType city locality').sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     Lead.countDocuments(filter),
     Lead.aggregate([
       { $match: scope(req).listingOwner ? { listingOwner: new mongoose.Types.ObjectId(req.userId) } : {} },
@@ -120,7 +120,7 @@ export const requestVisit = wrap(async (req, res) => {
 export const listVisits = wrap(async (req, res) => {
   const role = str(req.query.as) === 'requester' ? { requester: req.userId } : { listingOwner: req.userId };
   const items = await SiteVisit.find(role)
-    .populate('property', 'title slug city locality')
+    .populate('property', 'title slug placeSlug city locality')
     .populate('requester', 'name phone')
     .sort({ scheduledAt: 1 })
     .limit(100)
@@ -131,7 +131,7 @@ export const listVisits = wrap(async (req, res) => {
 
 export const updateVisit = wrap(async (req, res) => {
   if (!isId(req.params.id)) throw notFound('Visit not found');
-  const visit = await SiteVisit.findById(req.params.id).populate('property', 'title slug');
+  const visit = await SiteVisit.findById(req.params.id).populate('property', 'title slug placeSlug');
   if (!visit) throw notFound('Visit not found');
   const isLister = String(visit.listingOwner) === req.userId;
   const isRequester = String(visit.requester) === req.userId;

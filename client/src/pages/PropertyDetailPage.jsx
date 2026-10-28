@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { errorMessage, getMarketing, getProperty } from '../api/client.js';
 import PropertyCard from '../components/PropertyCard.jsx';
@@ -13,7 +13,7 @@ import { DemoBadge, EmptyState, PanelSkeleton, ReraBadge, Skeleton } from '../co
 import { SourceTag } from '../components/AiBadge.jsx';
 import { useShortlist } from '../context/ShortlistContext.jsx';
 import { useChat } from '../context/ChatContext.jsx';
-import { formatArea, formatDate, formatFullINR, formatINR, formatPerSqft, labelize, propertyId } from '../utils/format.js';
+import { formatArea, formatDate, formatFullINR, formatINR, formatPerSqft, labelize, propertyId, propertyPath } from '../utils/format.js';
 import { FURNISHING_OPTIONS } from '../utils/constants.js';
 
 function jsonLd(p, url) {
@@ -160,6 +160,16 @@ export default function PropertyDetailPage() {
 
   const property = state.property;
   const pid = property ? String(propertyId(property)) : null;
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // Old /property/<slug> links and outdated state/city parts move to the canonical address.
+  useEffect(() => {
+    const canonical = property ? propertyPath(property) : null;
+    if (canonical && canonical !== location.pathname && !canonical.startsWith('/property/')) {
+      navigate(canonical + location.search + location.hash, { replace: true });
+    }
+  }, [property, location.pathname, location.search, location.hash, navigate]);
 
   useEffect(() => {
     if (!property) return undefined;
@@ -198,7 +208,7 @@ export default function PropertyDetailPage() {
   const amenities = property.amenities ?? [];
   const ppsf = !isRent ? formatPerSqft(property.pricePerSqft) : null;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const url = `${origin}/property/${property.slug || pid}`;
+  const url = `${origin}${propertyPath(property)}`;
   const metaDescription = (property.description || `${property.title} in ${property.locality}, ${property.city}.`).slice(0, 160);
   const saved = isFavorite(pid);
   const comparing = inCompare(pid);

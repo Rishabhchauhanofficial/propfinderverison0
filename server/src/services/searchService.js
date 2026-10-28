@@ -8,6 +8,7 @@ import { escapeRegex, str, toNum } from '../utils/http.js';
 import { isValidCoords } from '../utils/geo.js';
 import { breadcrumb, findBySlug, resolveLocation, searchLocations } from './locationService.js';
 import { cardImages } from './mediaService.js';
+import { propertyPath } from '../utils/slug.js';
 
 const PUBLIC_STATUSES = ['active', 'sold', 'rented'];
 const ci = (v) => new RegExp(`^${escapeRegex(String(v).trim())}$`, 'i');
@@ -34,7 +35,7 @@ export const CARD_PROJECTION = {
   bedrooms: 1, bathrooms: 1, furnishing: 1, city: 1, locality: 1, pinCode: 1, location: 1, amenities: 1,
   images: 1, owner: 1, postedByRole: 1, createdAt: 1, updatedAt: 1, constructionStatus: 1, possessionDate: 1,
   developerName: 1, project: 1, rera: 1, listingVerified: 1, isDemo: 1, views: 1, ageYears: 1, nearbySummary: 1,
-  floor: 1, totalFloors: 1, maintenanceMonthly: 1,
+  floor: 1, totalFloors: 1, maintenanceMonthly: 1, placeSlug: 1,
 };
 
 export function parseNear(near) {
@@ -250,7 +251,7 @@ export async function search(q = {}, { withFacets = true } = {}) {
 /** Normalise a lean/aggregated property into the public card shape. */
 export function toCard(d) {
   // Cards show only the public photos to everyone; the full set is on the property page after login.
-  const out = { ...d, id: String(d._id), ...cardImages(d.images) };
+  const out = { ...d, id: String(d._id), path: propertyPath(d), ...cardImages(d.images) };
   out.pricePerSqft = d.listingType === 'sale' && d.areaSqft > 0 ? Math.round(d.price / d.areaSqft) : null;
   if (d._distanceM != null) out.distanceKm = Math.round(d._distanceM / 100) / 10;
   if (out.owner && typeof out.owner === 'object') {

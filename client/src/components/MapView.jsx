@@ -5,7 +5,7 @@ import L from 'leaflet';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
-import { formatINR, hasCoords, propertyId } from '../utils/format.js';
+import { formatINR, hasCoords, propertyId, propertyPath } from '../utils/format.js';
 import { INDIA_CENTER } from '../utils/constants.js';
 
 // Bundlers break Leaflet's automatic icon-path detection, so set the icon explicitly.
@@ -70,7 +70,7 @@ export default function MapView({ properties = [], height = 520, zoom = 13, clas
                 <div className="map-popup">
                   <strong>{formatINR(p.price, p.listingType)}</strong>
                   <div>{p.title}</div>
-                  <Link to={`/property/${id}`}>View details</Link>
+                  <Link to={propertyPath(p)}>View details</Link>
                 </div>
               </Popup>
             </Marker>

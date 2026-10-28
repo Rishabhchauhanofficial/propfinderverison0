@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async';
 import { errorMessage, getProperty, updateProperty } from '../api/client.js';
 import PropertyForm, { toFormValues } from '../components/PropertyForm.jsx';
 import Loader from '../components/Loader.jsx';
+import { propertyPath } from '../utils/format.js';
 
 export default function EditPropertyPage() {
   const { id } = useParams();
@@ -37,7 +38,7 @@ export default function EditPropertyPage() {
     setError('');
     try {
       const saved = await updateProperty(id, payload);
-      navigate(payload.status === 'active' ? `/property/${saved.slug || id}` : '/dashboard');
+      navigate(payload.status === 'active' ? propertyPath(saved) : '/dashboard');
     } catch (err) {
       setError(errorMessage(err, 'Could not save your changes. Please try again.'));
       setBusy(false);

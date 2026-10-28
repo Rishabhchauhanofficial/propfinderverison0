@@ -18,6 +18,7 @@ import { llmEnabled, llmProvider } from '../services/llmService.js';
 import { providerName, routingEnabled } from '../services/placesService.js';
 import { notify } from '../services/notificationService.js';
 import { audit, badRequest, cleanText, escapeRegex, isId, notFound, paging, str, wrap } from '../utils/http.js';
+import { propertyPath } from '../utils/slug.js';
 
 export const stats = wrap(async (req, res) => {
   const since = new Date(Date.now() - 30 * 86400000);
@@ -168,10 +169,10 @@ export const reports = wrap(async (req, res) => {
   const propIds = items.filter((r) => r.targetType === 'property').map((r) => r.targetId);
   const reviewIds = items.filter((r) => r.targetType === 'review').map((r) => r.targetId);
   const [props, revs] = await Promise.all([
-    Property.find({ _id: { $in: propIds } }).select('title slug status').lean(),
+    Property.find({ _id: { $in: propIds } }).select('title slug placeSlug status').lean(),
     Review.find({ _id: { $in: reviewIds } }).select('title body status').lean(),
   ]);
-  const label = new Map([...props.map((p) => [String(p._id), { title: p.title, href: `/property/${p.slug || p._id}`, status: p.status }]), ...revs.map((r) => [String(r._id), { title: r.title || r.body.slice(0, 60), status: r.status }])]);
+  const label = new Map([...props.map((p) => [String(p._id), { title: p.title, href: propertyPath(p), status: p.status }]), ...revs.map((r) => [String(r._id), { title: r.title || r.body.slice(0, 60), status: r.status }])]);
   res.json({ items: items.map((r) => ({ ...r, target: label.get(String(r.targetId)) || null })), total, page, pages: Math.ceil(total / limit) });
 });
 
@@ -191,7 +192,7 @@ export const analysisJobs = wrap(async (req, res) => {
   const { page, limit, skip } = paging(req.query, { defLimit: 25 });
   const filter = ['ok', 'partial', 'failed'].includes(str(req.query.status)) ? { status: str(req.query.status) } : {};
   const [items, total, byStatus] = await Promise.all([
-    AnalysisReport.find(filter).select('property status error durationMs updatedAt report.overall report.narrative.source report.nearby.status').populate('property', 'title slug').sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(),
+    AnalysisReport.find(filter).select('property status error durationMs updatedAt report.overall report.narrative.source report.nearby.status').populate('property', 'title slug placeSlug').sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(),
     AnalysisReport.countDocuments(filter),
     AnalysisReport.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
   ]);

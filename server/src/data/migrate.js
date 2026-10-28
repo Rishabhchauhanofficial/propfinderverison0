@@ -10,7 +10,7 @@ import Property from '../models/Property.js';
 import User from '../models/User.js';
 import '../models/index.js';
 import '../models/Location.js';
-import { backfillListingLocations, seedLocations } from '../services/locationService.js';
+import { backfillListingLocations, backfillPlaceSlugs, seedLocations } from '../services/locationService.js';
 
 const LEGACY_DEMO_EMAILS = ['agent@propfinder.in', 'priya@example.com', 'demo@propfinder.in'];
 
@@ -43,6 +43,8 @@ export async function runMigrations() {
 
   const tree = await seedLocations();
   const attached = await backfillListingLocations();
+  const urls = await backfillPlaceSlugs();
+  if (urls) console.log(`[migrate] property URLs (state-city) set on ${urls} listings`);
   if (tree.inserted || attached.properties || attached.projects) {
     console.log(`[migrate] locations added: ${tree.inserted}; attached ${attached.properties} listings, ${attached.projects} projects (${attached.unresolved} unresolved)`);
   }

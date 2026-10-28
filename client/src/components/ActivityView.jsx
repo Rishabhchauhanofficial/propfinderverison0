@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { formatINR, labelize } from '../utils/format.js';
+import { formatINR, labelize, propertyPath } from '../utils/format.js';
 
 const ICON = { view: '👁', save: '♥', unsave: '♡', compare: '⇄', contact: '✉', visit: '📅', search: '🔍', 'saved-search': '🔔' };
 
@@ -70,7 +70,7 @@ export default function ActivityView({ data, forLister = false }) {
             <li key={i} className={e.yourListing ? 'is-yours' : undefined}>
               <span aria-hidden="true">{ICON[e.type] || '•'}</span>
               <span>
-                {e.property?.slug ? <Link to={`/property/${e.property.slug}`}>{e.text}</Link> : e.text}
+                {e.property?.slug ? <Link to={propertyPath(e.property)}>{e.text}</Link> : e.text}
               </span>
               <time className="tiny muted" dateTime={e.at}>{when(e.at)}</time>
             </li>

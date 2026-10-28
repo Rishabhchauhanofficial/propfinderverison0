@@ -17,7 +17,7 @@ import mongoose from 'mongoose';
 import Location from '../models/Location.js';
 import { haversineKm } from '../utils/geo.js';
 import { slugify } from '../utils/slug.js';
-import { backfillListingLocations, normalizeName, rebuildAncestors, seedLocations } from '../services/locationService.js';
+import { backfillListingLocations, backfillPlaceSlugs, normalizeName, rebuildAncestors, seedLocations } from '../services/locationService.js';
 
 const PLACE_CODES = new Set(['PPL', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLC', 'PPLG', 'PPLL', 'PPLS', 'PPLX']);
 const CITY_CODES = new Set(['PPLC', 'PPLA', 'PPLA2']);
@@ -271,6 +271,7 @@ export async function importGeoNames(file, { villages = true, dryRun = false, lo
   log(`[import] wrote ${written} nodes; rebuilding ancestors…`);
   const rebuilt = await rebuildAncestors();
   const attached = await backfillListingLocations({ limit: 100000 });
+  await backfillPlaceSlugs({ all: true });
   log(`[import] ancestors updated on ${rebuilt.nodes} nodes, ${rebuilt.properties} listings, ${rebuilt.projects} projects`);
   log(`[import] newly attached ${attached.properties} listings, ${attached.projects} projects (${attached.unresolved} still unresolved)`);
   return { states: states.length, districts: districts.length, places: kept.length, written, rebuilt, attached };

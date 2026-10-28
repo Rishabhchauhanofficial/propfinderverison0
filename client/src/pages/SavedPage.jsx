@@ -5,7 +5,7 @@ import { useAsync } from '../hooks/useUi.js';
 import { useToast } from '../context/ToastContext.jsx';
 import PropertyCard from '../components/PropertyCard.jsx';
 import { EmptyState, ErrorState, GridSkeleton } from '../components/ui.jsx';
-import { formatDate, formatINR, labelize } from '../utils/format.js';
+import { formatDate, formatINR, labelize, propertyPath } from '../utils/format.js';
 
 const TABS = [
   ['favorites', 'Shortlist'],
@@ -101,7 +101,7 @@ function Enquiries() {
         <ul className="link-list">
           {leads.map((l) => (
             <li key={l._id}>
-              {l.property ? <Link to={`/property/${l.property.slug || l.property._id}`}>{l.property.title}</Link> : 'Listing removed'}
+              {l.property ? <Link to={propertyPath(l.property)}>{l.property.title}</Link> : 'Listing removed'}
               <span className="small muted"> · {formatDate(l.createdAt)} · {labelize(l.status)}</span>
             </li>
           ))}
@@ -113,7 +113,7 @@ function Enquiries() {
         <ul className="link-list">
           {visits.map((v) => (
             <li key={v._id}>
-              {v.property ? <Link to={`/property/${v.property.slug || v.property._id}`}>{v.property.title}</Link> : 'Listing removed'}
+              {v.property ? <Link to={propertyPath(v.property)}>{v.property.title}</Link> : 'Listing removed'}
               <span className="small muted"> · {new Date(v.scheduledAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
               <span className={`status-pill status-pill--${v.status}`}>{labelize(v.status)}</span>
               {['requested', 'confirmed'].includes(v.status) && (

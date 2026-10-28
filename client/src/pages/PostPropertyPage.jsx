@@ -6,7 +6,7 @@ import PropertyForm from '../components/PropertyForm.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { LISTER_ROLES } from '../utils/constants.js';
-import { propertyId } from '../utils/format.js';
+import { propertyId, propertyPath } from '../utils/format.js';
 
 export default function PostPropertyPage() {
   const navigate = useNavigate();
@@ -24,7 +24,7 @@ export default function PostPropertyPage() {
       if (!id) throw new Error('Your listing was saved but no id was returned.');
       for (const w of created.warnings || []) toast.show(w, 'info', 6000);
       toast.show(payload.status === 'draft' ? 'Draft saved. Publish it from your dashboard.' : 'Listing published!', 'success');
-      navigate(payload.status === 'draft' ? '/dashboard' : `/property/${created.slug || id}`);
+      navigate(payload.status === 'draft' ? '/dashboard' : propertyPath(created));
     } catch (err) {
       setError(errorMessage(err, 'Could not save your listing. Please try again.'));
       setBusy(false);

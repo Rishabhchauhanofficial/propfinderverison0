@@ -4,7 +4,7 @@ import { getReport, errorMessage } from '../../api/client.js';
 import { ScoreGauge, FairnessBadge, SourceTag } from '../AiBadge.jsx';
 import { ConfidencePill, PanelSkeleton } from '../ui.jsx';
 import NearbyMap, { CATEGORY_COLORS } from '../NearbyMap.jsx';
-import { formatDate, formatINR } from '../../utils/format.js';
+import { formatDate, formatINR, propertyPath } from '../../utils/format.js';
 import { PRIORITIES } from '../../utils/constants.js';
 
 const GROUPS = [
@@ -269,7 +269,7 @@ export default function IntelligenceReport({ propertyId, property }) {
             <tbody>
               {comps.items.map((c) => (
                 <tr key={c.id}>
-                  <td><Link to={`/property/${c.slug || c.id}`}>{c.title}</Link>{c.isDemo ? <span className="tiny muted"> (demo)</span> : null}</td>
+                  <td><Link to={propertyPath(c)}>{c.title}</Link>{c.isDemo ? <span className="tiny muted"> (demo)</span> : null}</td>
                   <td>{formatINR(c.price)}</td>
                   <td>{c.areaSqft} sq ft</td>
                   <td>₹{c.perSqft.toLocaleString('en-IN')}</td>

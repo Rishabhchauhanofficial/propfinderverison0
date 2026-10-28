@@ -12,6 +12,7 @@ import {
 } from '../services/reraService.js';
 import { notify } from '../services/notificationService.js';
 import { audit, badRequest, cleanText, forbidden, isId, notFound, paging, str, wrap } from '../utils/http.js';
+import { propertyPath } from '../utils/slug.js';
 
 const REVIEW_STATUSES = ['verified', 'found-needs-review', 'not-verified', 'mismatch', 'not-found', 'not-applicable'];
 
@@ -65,7 +66,7 @@ export const queue = wrap(async (req, res) => {
   const filter = REVIEW_STATUSES.includes(status) ? { status } : { status: { $in: ['not-verified', 'found-needs-review'] } };
   const [items, total] = await Promise.all([
     ReraRecord.find(filter)
-      .populate('property', 'title slug city locality developerName possessionDate owner isDemo')
+      .populate('property', 'title slug placeSlug city locality developerName possessionDate owner isDemo')
       .sort({ updatedAt: 1 })
       .skip(skip)
       .limit(limit)
@@ -142,7 +143,7 @@ export const review = wrap(async (req, res) => {
         type: 'rera',
         title: `RERA review: ${STATUS_LABELS[status]}`,
         body: `${p.title}${record.discrepancies.length ? ` — ${record.discrepancies[0]}` : ''}`,
-        link: `/property/${p.slug || p._id}#rera`,
+        link: `${propertyPath(p)}#rera`,
       });
     }
   }

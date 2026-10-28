@@ -66,8 +66,14 @@ export function propertyId(property) {
   return property?.id || property?._id;
 }
 
-/** SEO-friendly link to a listing: prefers the slug, falls back to id. */
+/**
+ * Public link to a listing: /property-in-<state>-<city>/<slug>, e.g.
+ * /property-in-uttar-pradesh-noida/3-bhk-apartment-in-sector-137-noida-73. Falls back to
+ * /property/<slug>, which redirects to the full address once the listing loads.
+ */
 export function propertyPath(property) {
+  if (property?.path) return property.path;
+  if (property?.placeSlug && property?.slug) return `/property-in-${property.placeSlug}/${property.slug}`;
   return `/property/${property?.slug || propertyId(property)}`;
 }
 

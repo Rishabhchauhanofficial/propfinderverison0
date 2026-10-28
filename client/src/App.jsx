@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect } from 'react';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Route, Routes, useLocation, useParams } from 'react-router-dom';
 
 import Navbar from './components/Navbar.jsx';
 import Footer from './components/Footer.jsx';
@@ -54,6 +54,17 @@ function PageTransition({ children }) {
 
 const guard = (el, roles) => <Protected roles={roles}>{el}</Protected>;
 
+/**
+ * Property page for /property-in-<state>-<city>/<slug> and the old /property/<slug> (which redirects).
+ * Both routes use this same component so the redirect keeps the loaded page instead of reloading it.
+ * Any other two-part path is a 404.
+ */
+function PropertyRoute() {
+  const { place } = useParams();
+  if (place !== undefined && !/^property-in-[a-z0-9-]+$/.test(place)) return <NotFoundPage />;
+  return <PropertyDetailPage />;
+}
+
 export default function App() {
   return (
     <div className="app">
@@ -72,7 +83,9 @@ export default function App() {
                 <Route path="/search" element={<SearchPage mode="all" />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/projects/:slug" element={<ProjectDetailPage />} />
-                <Route path="/property/:id" element={<PropertyDetailPage />} />
+                <Route path="/property/:id" element={<PropertyRoute />} />
+                {/* /property-in-<state>-<city>/<slug>; React Router can't match a partial segment, so check the prefix here */}
+                <Route path="/:place/:id" element={<PropertyRoute />} />
                 <Route path="/property/:id/edit" element={guard(<EditPropertyPage />)} />
                 <Route path="/post" element={guard(<PostPropertyPage />)} />
                 <Route path="/dashboard" element={guard(<DashboardPage />)} />

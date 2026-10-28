@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { uniqueSlug } from '../utils/slug.js';
+import { propertyPath, uniqueSlug } from '../utils/slug.js';
 
 export const PROPERTY_TYPES = [
   'apartment',
@@ -59,6 +59,8 @@ const propertySchema = new mongoose.Schema(
     // so a Rohini listing also matches North West Delhi and Delhi. Set by locationService.assignLocation.
     locationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Location', default: null, index: true },
     ancestors: { type: [mongoose.Schema.Types.ObjectId], default: [], index: true },
+    // State + city part of the public URL, e.g. "uttar-pradesh-noida" (see utils/slug.propertyPath).
+    placeSlug: { type: String, default: '', index: true },
     location: {
       lat: { type: Number, default: null },
       lng: { type: Number, default: null },
@@ -124,6 +126,10 @@ const propertySchema = new mongoose.Schema(
 propertySchema.index({ title: 'text', description: 'text', locality: 'text', city: 'text', developerName: 'text' });
 propertySchema.index({ geo: '2dsphere' });
 propertySchema.index({ status: 1, listingType: 1, city: 1, price: 1 });
+
+propertySchema.virtual('path').get(function () {
+  return propertyPath(this);
+});
 
 propertySchema.virtual('pricePerSqft').get(function () {
   if (!this.areaSqft || this.listingType === 'rent') return null;

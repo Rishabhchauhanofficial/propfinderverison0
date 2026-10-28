@@ -6,7 +6,7 @@ import { useShortlist } from '../context/ShortlistContext.jsx';
 import { Markdown } from '../components/chat/ChatPanel.jsx';
 import { ConfidencePill, DemoBadge, EmptyState, PanelSkeleton, ReraBadge } from '../components/ui.jsx';
 import { SourceTag } from '../components/AiBadge.jsx';
-import { formatArea, formatINR, labelize } from '../utils/format.js';
+import { formatArea, formatINR, labelize, propertyPath } from '../utils/format.js';
 import { PRIORITIES } from '../utils/constants.js';
 
 const nearest = (r, key) => {
@@ -104,7 +104,7 @@ export default function ComparePage() {
                   <th scope="col"><span className="sr-only">Attribute</span></th>
                   {items.map((it) => (
                     <th key={it.property._id} scope="col">
-                      <Link to={`/property/${it.property.slug || it.property._id}`} className="compare-head">
+                      <Link to={propertyPath(it.property)} className="compare-head">
                         {it.property.images?.[0] && <img src={it.property.images[0]} alt="" loading="lazy" />}
                         <span>{it.property.title}</span>
                       </Link>

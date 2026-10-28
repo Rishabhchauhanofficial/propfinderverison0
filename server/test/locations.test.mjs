@@ -141,3 +141,26 @@ test('GeoNames import adopts the shipped tree, adds new places, and is safe to r
   await importGeoNames(FIXTURE, { log: quiet });
   assert.equal(await Location.countDocuments(), count);
 });
+
+test('property URLs carry state and city from the tree: /property-in-uttar-pradesh-noida/<slug>', async () => {
+  const noida = (await t.api('/api/properties?city=Noida&limit=1')).data.items[0];
+  assert.equal(noida.path, `/property-in-uttar-pradesh-noida/${noida.slug}`);
+  const full = (await t.api(`/api/properties/${noida.slug}`)).data.property;
+  assert.equal(full.path, noida.path);
+
+  const gurugram = (await t.api('/api/properties?city=Gurugram&limit=1')).data.items[0];
+  assert.match(gurugram.path, /^\/property-in-haryana-gurugram\//);
+  const delhi = (await t.api('/api/properties?city=Delhi&limit=1')).data.items[0];
+  assert.match(delhi.path, /^\/property-in-delhi\//); // Delhi is both state and city: not repeated
+
+  const sitemap = await (await t.api('/sitemap.xml', { raw: true })).text();
+  assert.ok(sitemap.includes(`/property-in-uttar-pradesh-noida/${noida.slug}</loc>`));
+  assert.ok(!/\/property\/[^<]+<\/loc>/.test(sitemap));
+
+  // Moving a listing to another city changes its address.
+  const created = await t.api('/api/properties', { method: 'POST', token: owner, body: sampleListing({ title: 'URL test flat in Sector 54' }) });
+  const id = created.data.id || created.data._id;
+  assert.match(created.data.path, /^\/property-in-haryana-gurugram\//);
+  const moved = await t.api(`/api/properties/${id}`, { method: 'PUT', token: owner, body: { city: 'Pune', locality: 'Baner', state: '', location: { lat: 18.559, lng: 73.7868 } } });
+  assert.match(moved.data.path, /^\/property-in-maharashtra-pune\//);
+});

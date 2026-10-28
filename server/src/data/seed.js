@@ -6,7 +6,7 @@ import { Developer, Project, ReraRecord, Favorite, Lead, SiteVisit, AnalysisRepo
 import { bhkLabel, propertyTypeLabel } from '../utils/format.js';
 import { slugify } from '../utils/slug.js';
 import { authorityFor, stateCodeFor } from '../services/reraService.js';
-import { backfillListingLocations, seedLocations } from '../services/locationService.js';
+import { backfillListingLocations, backfillPlaceSlugs, seedLocations } from '../services/locationService.js';
 
 /*
  * DEMO DATA. Every property, project and developer created here has
@@ -351,6 +351,7 @@ export async function seedDatabase() {
   // Attach the demo listings and projects to the location tree.
   await seedLocations();
   await backfillListingLocations();
+  await backfillPlaceSlugs();
 
   const byCity = {};
   for (const d of docs) byCity[d.city] = (byCity[d.city] || 0) + 1;

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { chatHistory, clearChat, errorMessage, requestVisit, streamChat } from '../../api/client.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useShortlist } from '../../context/ShortlistContext.jsx';
-import { formatINR } from '../../utils/format.js';
+import { formatINR, propertyPath } from '../../utils/format.js';
 
 const SESSION_KEY = 'pf_chat_session';
 const STARTERS = [
@@ -58,7 +58,7 @@ export function Markdown({ text }) {
 
 function PropertyMini({ c }) {
   return (
-    <Link to={`/property/${c.slug || c.id}`} className="chat-card">
+    <Link to={propertyPath(c)} className="chat-card">
       {c.image ? <img src={c.image} alt="" loading="lazy" /> : <span className="chat-card__ph" />}
       <span className="chat-card__body">
         <strong>{formatINR(c.price, c.listingType)}</strong>

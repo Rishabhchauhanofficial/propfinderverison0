@@ -187,7 +187,45 @@ export async function assignLocation(doc, { create = true, force = false } = {})
   );
   doc.locationId = location?._id || null;
   doc.ancestors = location ? [...(location.ancestors || [])] : [];
+  doc.placeSlug = await placeSlugFor({ location, state: doc.state, city: doc.city });
   return doc;
+}
+
+/**
+ * State + city part of a listing's URL: "uttar-pradesh-noida", "haryana-gurugram", "delhi".
+ * State and city come from the location tree; the typed state/city fill in when the tree has no
+ * such level. A city whose slug repeats the state (e.g. "agra-uttar-pradesh") is trimmed.
+ */
+export async function placeSlugFor({ location, state, city }) {
+  let stateSlug = '';
+  let citySlug = '';
+  if (location) {
+    const crumbs = await breadcrumb(location);
+    stateSlug = crumbs.find((c) => c.type === 'state')?.slug || '';
+    citySlug = [...crumbs].reverse().find((c) => c.type === 'city' || c.type === 'town')?.slug || '';
+  }
+  stateSlug ||= slugify(state);
+  citySlug ||= slugify(city);
+  if (stateSlug && citySlug.endsWith(`-${stateSlug}`)) citySlug = citySlug.slice(0, -stateSlug.length - 1);
+  const parts = [stateSlug, citySlug].filter(Boolean);
+  return [...new Set(parts)].join('-') || 'india';
+}
+
+/** Fill in placeSlug on listings missing one (or on all, after an import moved places). */
+export async function backfillPlaceSlugs({ all = false, limit = 50000 } = {}) {
+  const { default: Property } = await import('../models/Property.js');
+  const filter = all ? {} : { placeSlug: { $in: [null, ''] } };
+  const docs = await Property.find(filter).select('locationId state city placeSlug').limit(limit).lean();
+  const nodes = new Map(
+    (await Location.find({ _id: { $in: [...new Set(docs.map((d) => d.locationId).filter(Boolean).map(String))] } }).lean()).map((n) => [String(n._id), n])
+  );
+  const ops = [];
+  for (const d of docs) {
+    const placeSlug = await placeSlugFor({ location: nodes.get(String(d.locationId)) || null, state: d.state, city: d.city });
+    if (placeSlug !== d.placeSlug) ops.push({ updateOne: { filter: { _id: d._id }, update: { $set: { placeSlug } } } });
+  }
+  for (let i = 0; i < ops.length; i += 1000) await Property.bulkWrite(ops.slice(i, i + 1000), { ordered: false });
+  return ops.length;
 }
 
 /** Root-first chain of { name, slug, type } ending with the node itself. */

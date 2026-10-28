@@ -116,7 +116,7 @@ function LeadRow({ lead, onChanged }) {
         <div>
           <strong>{lead.name}</strong> <span className="muted small">· {formatDate(lead.createdAt)} · via {labelize(lead.source)}</span>
           <div className="small">
-            {lead.property ? <Link to={`/property/${lead.property.slug || lead.property._id}`}>{lead.property.title}</Link> : 'Listing removed'}
+            {lead.property ? <Link to={propertyPath(lead.property)}>{lead.property.title}</Link> : 'Listing removed'}
           </div>
           {lead.message && <p className="small lead__msg">“{lead.message}”</p>}
           <div className="small muted">
@@ -194,7 +194,7 @@ function Visits() {
           {res.data.items.map((v) => (
             <tr key={v._id}>
               <td>{new Date(v.scheduledAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</td>
-              <td>{v.property ? <Link to={`/property/${v.property.slug || v.property._id}`}>{v.property.title}</Link> : '—'}</td>
+              <td>{v.property ? <Link to={propertyPath(v.property)}>{v.property.title}</Link> : '—'}</td>
               <td>{v.requester?.name}{v.requester?.phone ? <div className="small muted">{v.requester.phone}</div> : null}</td>
               <td className="small">{v.note || '—'}</td>
               <td><span className={`status-pill status-pill--${v.status}`}>{labelize(v.status)}</span></td>

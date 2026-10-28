@@ -5,7 +5,7 @@ import { admin, errorMessage, openPrivateFile } from '../api/client.js';
 import { useAsync } from '../hooks/useUi.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { DemoBadge, ErrorState, Modal, ReraBadge } from '../components/ui.jsx';
-import { formatDate, formatINR, labelize } from '../utils/format.js';
+import { formatDate, formatINR, labelize, propertyPath } from '../utils/format.js';
 
 const TABS = [
   ['overview', 'Overview'],
@@ -129,7 +129,7 @@ function ReraQueue() {
             {res.data?.items.map((r) => (
               <tr key={r._id}>
                 <td className="mono">{r.registrationNumber}</td>
-                <td>{r.property ? <Link to={`/property/${r.property.slug || r.property._id}`}>{r.property.title}</Link> : 'Project record'} {r.property?.isDemo && <DemoBadge small />}</td>
+                <td>{r.property ? <Link to={propertyPath(r.property)}>{r.property.title}</Link> : 'Project record'} {r.property?.isDemo && <DemoBadge small />}</td>
                 <td>{r.state}</td>
                 <td><ReraBadge status={r.status} small /></td>
                 <td>{r.evidence?.length || 0}</td>
@@ -242,12 +242,12 @@ function Listings() {
           <tbody>
             {res.data?.items.map((p) => (
               <tr key={p._id}>
-                <td><Link to={`/property/${p.slug || p._id}`}>{p.title}</Link> {p.isDemo && <DemoBadge small />}<div className="tiny muted">{p.locality}, {p.city} · {p.views} views · {p.leadsCount} leads</div></td>
+                <td><Link to={propertyPath(p)}>{p.title}</Link> {p.isDemo && <DemoBadge small />}<div className="tiny muted">{p.locality}, {p.city} · {p.views} views · {p.leadsCount} leads</div></td>
                 <td className="small">{p.owner?.name}<div className="tiny muted">{p.owner?.role}</div></td>
                 <td className="small">{formatINR(p.price, p.listingType)}</td>
                 <td><span className={`status-pill status-pill--${p.status}`}>{labelize(p.status)}</span></td>
                 <td className="small">
-                  {p.possibleDuplicateOf && <div>Duplicate of <Link to={`/property/${p.possibleDuplicateOf.slug || p.possibleDuplicateOf._id}`}>{p.possibleDuplicateOf.title}</Link> <button type="button" className="link-btn tiny" onClick={() => act(() => admin.moderateListing(p._id, { clearDuplicate: true }), 'Flag cleared.', res.reload)}>Not a duplicate</button></div>}
+                  {p.possibleDuplicateOf && <div>Duplicate of <Link to={propertyPath(p.possibleDuplicateOf)}>{p.possibleDuplicateOf.title}</Link> <button type="button" className="link-btn tiny" onClick={() => act(() => admin.moderateListing(p._id, { clearDuplicate: true }), 'Flag cleared.', res.reload)}>Not a duplicate</button></div>}
                   {p.listingVerified && <span className="badge badge--good badge--sm">Checked</span>}
                   <ReraBadge status={p.rera?.status} small />
                 </td>
@@ -326,7 +326,7 @@ function AiJobs() {
           <tbody>
             {res.data?.items.map((j) => (
               <tr key={j._id}>
-                <td>{j.property ? <Link to={`/property/${j.property.slug || j.property._id}`}>{j.property.title}</Link> : 'removed'}</td>
+                <td>{j.property ? <Link to={propertyPath(j.property)}>{j.property.title}</Link> : 'removed'}</td>
                 <td>{j.status}{j.error && <div className="tiny muted">{j.error}</div>}</td>
                 <td>{j.report?.overall?.value ?? '—'}</td>
                 <td>{j.report?.narrative?.source}</td>

@@ -19,3 +19,14 @@ export function uniqueSlug(input) {
   const suffix = Math.random().toString(36).slice(2, 7);
   return `${base}-${suffix}`;
 }
+
+/**
+ * Public URL of a listing: /property-in-<state>-<city>/<slug>, e.g.
+ * /property-in-uttar-pradesh-noida/3-bhk-apartment-in-sector-137-noida-73. placeSlug is set from the
+ * location tree (locationService.placeSlugFor). Listings without one fall back to /property/<slug>,
+ * which the site redirects once the listing loads.
+ */
+export function propertyPath(p) {
+  const slug = p?.slug || p?._id || p?.id;
+  return p?.placeSlug && p?.slug ? `/property-in-${p.placeSlug}/${p.slug}` : `/property/${slug}`;
+}

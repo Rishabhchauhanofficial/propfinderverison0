@@ -19,6 +19,7 @@ import { searchKnowledge } from '../data/knowledge.js';
 import { llmEnabled, stream as llmStream, asData, UNTRUSTED_RULE } from './llmService.js';
 import { formatINR, propertyTypeLabel } from '../utils/format.js';
 import { isId } from '../utils/http.js';
+import { propertyPath } from '../utils/slug.js';
 
 const CITY_ALIASES = { gurgaon: 'Gurugram', bangalore: 'Bengaluru', bombay: 'Mumbai', 'new delhi': 'Delhi', poona: 'Pune' };
 
@@ -134,6 +135,7 @@ async function directory() {
 const cardOf = (p) => ({
   id: String(p._id || p.id),
   slug: p.slug,
+  path: p.path || propertyPath(p),
   title: p.title,
   price: p.price,
   listingType: p.listingType,
@@ -429,7 +431,7 @@ export async function answer({ message, history = [], propertyId, compareIds = [
   }
   for (const p of ctx.props) {
     cards.push(cardOf(p));
-    citations.push({ type: 'property', label: p.title, href: `/property/${p.slug || p._id}` });
+    citations.push({ type: 'property', label: p.title, href: propertyPath(p) });
   }
   if (intent === 'compare' && ctx.props.length >= 2) actions.push({ type: 'link', label: 'Open side-by-side comparison', href: `/compare?ids=${ctx.props.map((p) => p._id).join(',')}` });
   if (intent === 'site-visit' && ctx.props[0]) actions.push({ type: 'site-visit', propertyId: String(ctx.props[0]._id), requiresAuth: !user });

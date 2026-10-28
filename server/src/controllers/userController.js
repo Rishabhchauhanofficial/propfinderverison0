@@ -135,8 +135,8 @@ export const markNotificationsRead = wrap(async (req, res) => {
 
 export const myEnquiries = wrap(async (req, res) => {
   const [leads, visits] = await Promise.all([
-    Lead.find({ buyer: req.userId }).select('property status message createdAt source').populate('property', 'title slug price listingType city locality images').sort({ createdAt: -1 }).limit(50).lean(),
-    SiteVisit.find({ requester: req.userId }).populate('property', 'title slug city locality').sort({ scheduledAt: -1 }).limit(50).lean(),
+    Lead.find({ buyer: req.userId }).select('property status message createdAt source').populate('property', 'title slug placeSlug price listingType city locality images').sort({ createdAt: -1 }).limit(50).lean(),
+    SiteVisit.find({ requester: req.userId }).populate('property', 'title slug placeSlug city locality').sort({ scheduledAt: -1 }).limit(50).lean(),
   ]);
   res.json({ leads, visits });
 });

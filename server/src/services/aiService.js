@@ -1,5 +1,6 @@
 import { bhkLabel, formatINR, propertyTypeLabel } from '../utils/format.js';
 import { isValidCoords } from '../utils/geo.js';
+import { propertyPath } from '../utils/slug.js';
 import { complete, llmEnabled, parseJsonObject, asData, UNTRUSTED_RULE } from './llmService.js';
 
 /*
@@ -25,7 +26,7 @@ const nonEmptyString = (value) => (typeof value === 'string' && value.trim() ? v
 
 function buildJsonLd(p, { isRent, siteUrl, title, typeLabel }) {
   const id = p._id ? String(p._id) : null;
-  const url = id ? `${siteUrl}/property/${p.slug || id}` : siteUrl;
+  const url = id ? `${siteUrl}${propertyPath({ ...p, _id: id })}` : siteUrl;
   const residential = ['apartment', 'villa', 'independent-house'].includes(p.propertyType);
   const hasGeo = isValidCoords(p.location);
 

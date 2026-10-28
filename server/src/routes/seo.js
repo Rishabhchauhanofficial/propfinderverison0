@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import Property from '../models/Property.js';
 import { Project } from '../models/index.js';
+import { propertyPath } from '../utils/slug.js';
 
 const router = Router();
 
@@ -18,7 +19,7 @@ router.get('/sitemap.xml', async (req, res, next) => {
   try {
     const base = siteUrl();
     const [properties, localities, projects] = await Promise.all([
-      Property.find({ status: 'active' }).select('_id slug updatedAt').sort({ updatedAt: -1 }).lean(),
+      Property.find({ status: 'active' }).select('_id slug placeSlug updatedAt').sort({ updatedAt: -1 }).lean(),
       Property.aggregate([
         {
           $match: {
@@ -36,7 +37,7 @@ router.get('/sitemap.xml', async (req, res, next) => {
     const urls = ['/', '/buy', '/rent', '/commercial', '/projects', '/methodology', '/rera'].map((p) => ({ loc: `${base}${p}` }));
     for (const p of projects) urls.push({ loc: `${base}/projects/${p.slug}`, lastmod: p.updatedAt });
     for (const p of properties) {
-      urls.push({ loc: `${base}/property/${p.slug || p._id}`, lastmod: p.updatedAt });
+      urls.push({ loc: `${base}${propertyPath(p)}`, lastmod: p.updatedAt });
     }
     for (const l of localities) {
       const city = encodeURIComponent(l._id.city);
