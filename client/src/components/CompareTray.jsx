@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useShortlist } from '../context/ShortlistContext.jsx';
-import { formatINR } from '../utils/format.js';
+import { comparePath, formatINR } from '../utils/format.js';
 
 /** Floating bar showing the compare list; hidden on the compare page itself. */
 export default function CompareTray() {
@@ -28,7 +28,7 @@ export default function CompareTray() {
       <div className="compare-tray__actions">
         <button type="button" className="link-btn" onClick={clearCompare}>Clear</button>
         {compare.length >= 2 ? (
-          <Link className="btn btn--primary btn--sm" to={`/compare?ids=${compare.map((p) => p.id).join(',')}`}>
+          <Link className="btn btn--primary btn--sm" to={comparePath(compare)}>
             Compare {compare.length}
           </Link>
         ) : (

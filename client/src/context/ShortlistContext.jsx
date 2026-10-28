@@ -93,7 +93,7 @@ export function ShortlistProvider({ children }) {
           toast.show(`You can compare up to ${MAX_COMPARE} properties.`, 'info');
           return prev;
         }
-        return [...prev, { id, title: property.title, image: property.images?.[0] || property.image || null, price: property.price, listingType: property.listingType }];
+        return [...prev, { id, slug: property.slug, title: property.title, image: property.images?.[0] || property.image || null, price: property.price, listingType: property.listingType }];
       });
     },
     [toast]

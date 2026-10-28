@@ -63,14 +63,20 @@ export const draft = wrap(async (req, res) => {
 
 // POST /api/ai/compare  { ids: [..], priorities: [..] }
 export const compare = wrap(async (req, res) => {
-  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).filter(isId).slice(0, 4);
+  // ids may be listing ids or slugs (/compare/<slug>-vs-<slug>).
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : [])
+    .map((k) => String(k).trim().toLowerCase())
+    .filter((k) => isId(k) || /^[a-z0-9-]{3,200}$/.test(k))
+    .slice(0, 4);
   if (ids.length < 2) throw badRequest('Choose at least two properties to compare.');
   const priorities = (Array.isArray(req.body?.priorities) ? req.body.priorities : []).filter((x) => PRIORITY_MULTIPLIERS[x]);
 
-  const docs = await Property.find({ _id: { $in: ids }, status: { $in: ['active', 'sold', 'rented'] } }).populate('owner', 'name role company');
-  if (docs.length < 2) throw notFound('Some of these properties are no longer available.');
-
-  const ordered = ids.map((id) => docs.find((x) => x.id === id)).filter(Boolean);
+  const docs = await Property.find({
+    $or: [{ _id: { $in: ids.filter(isId) } }, { slug: { $in: ids.filter((k) => !isId(k)) } }],
+    status: { $in: ['active', 'sold', 'rented'] },
+  }).populate('owner', 'name role company');
+  const ordered = [...new Set(ids.map((k) => docs.find((x) => x.id === k || x.slug === k)).filter(Boolean))];
+  if (ordered.length < 2) throw notFound('Some of these properties are no longer available.');
   const reports = await Promise.all(ordered.map((d) => buildReport(d)));
   for (const d of ordered) record(req, 'compare', { property: d });
   const items = ordered.map((d, i) => ({ property: gateMedia(d.toJSON({ virtuals: true }), { userId: req.userId }), report: reports[i], personalized: personalize(reports[i], { priorities }) }));

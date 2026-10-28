@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { compareProperties, errorMessage } from '../api/client.js';
 import { useShortlist } from '../context/ShortlistContext.jsx';
 import { Markdown } from '../components/chat/ChatPanel.jsx';
 import { ConfidencePill, DemoBadge, EmptyState, PanelSkeleton, ReraBadge } from '../components/ui.jsx';
 import { SourceTag } from '../components/AiBadge.jsx';
-import { formatArea, formatINR, labelize, propertyPath } from '../utils/format.js';
+import { compareKeys, comparePath, formatArea, formatINR, labelize, propertyPath } from '../utils/format.js';
 import { PRIORITIES } from '../utils/constants.js';
 
 const nearest = (r, key) => {
@@ -16,14 +16,28 @@ const nearest = (r, key) => {
 };
 
 export default function ComparePage() {
-  const [sp, setSp] = useSearchParams();
+  const [sp] = useSearchParams();
+  const { pair } = useParams();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { compare, toggleCompare } = useShortlist();
-  const ids = useMemo(() => (sp.get('ids') || compare.map((c) => c.id).join(',')).split(',').filter(Boolean).slice(0, 4), [sp, compare]);
+  // /compare/<slug>-vs-<slug>; the old /compare?ids=a,b and a bare /compare (the compare list) still work.
+  const ids = useMemo(
+    () => (pair ? compareKeys(pair) : sp.get('ids') ? sp.get('ids').split(',').filter(Boolean).slice(0, 4) : compare.map((c) => c.slug || c.id)),
+    [pair, sp, compare]
+  );
   const [priorities, setPriorities] = useState([]);
   const [state, setState] = useState({ status: 'idle', data: null, error: '' });
 
+  // The same listings under another address (ids → slugs after the redirect) need no reload.
+  const loadedFor = useRef('');
   useEffect(() => {
     if (ids.length < 2) return undefined;
+    const loaded = state.data?.items || [];
+    const sameListings =
+      loaded.length === ids.length && ids.every((k, i) => k === loaded[i].property.slug || k === String(loaded[i].property._id));
+    if (sameListings && loadedFor.current === priorities.join(',')) return undefined;
+    loadedFor.current = priorities.join(',');
     let cancelled = false;
     setState((s) => ({ ...s, status: 'loading', error: '' }));
     compareProperties(ids, priorities)
@@ -33,6 +47,12 @@ export default function ComparePage() {
       cancelled = true;
     };
   }, [ids.join(','), priorities.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Show the readable address (/compare/<slug>-vs-<slug>) once the listings are known.
+  const canonical = state.data?.items?.length >= 2 ? comparePath(state.data.items.map((it) => it.property)) : '';
+  useEffect(() => {
+    if (canonical && canonical !== pathname) navigate(canonical, { replace: true });
+  }, [canonical]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (ids.length < 2) {
     return (
@@ -72,7 +92,11 @@ export default function ComparePage() {
 
   return (
     <div className="container section">
-      <Helmet><title>Compare properties | PropFinder</title><meta name="robots" content="noindex" /></Helmet>
+      <Helmet>
+        <title>{items.length ? `${items.map((it) => it.property.title).join(' vs ')} | Compare | PropFinder` : 'Compare properties | PropFinder'}</title>
+        <meta name="description" content={`Side-by-side comparison of ${items.map((it) => it.property.title).join(' and ')}: price, area, RERA, nearby places and rental estimate.`} />
+        {canonical && <link rel="canonical" href={`${window.location.origin}${canonical}`} />}
+      </Helmet>
       <header className="page-head page-head--row">
         <div>
           <h1>Compare properties</h1>
@@ -109,7 +133,7 @@ export default function ComparePage() {
                         <span>{it.property.title}</span>
                       </Link>
                       {it.property.isDemo && <DemoBadge small />}
-                      <button type="button" className="link-btn tiny" onClick={() => { toggleCompare({ ...it.property, id: it.property._id }); setSp(new URLSearchParams({ ids: ids.filter((x) => x !== it.property._id).join(',') })); }}>Remove</button>
+                      <button type="button" className="link-btn tiny" onClick={() => { toggleCompare({ ...it.property, id: it.property._id }); navigate(comparePath(items.filter((x) => x !== it).map((x) => x.property)), { replace: true }); }}>Remove</button>
                     </th>
                   ))}
                 </tr>

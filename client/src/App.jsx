@@ -43,10 +43,18 @@ function ScrollToTop() {
   return null;
 }
 
+// Addresses that are the same page (an old link redirected to its readable form) keep one key,
+// so the redirect doesn't remount the page and load it twice.
+const pageKey = (pathname) => {
+  if (pathname.startsWith('/compare')) return '/compare';
+  const m = pathname.match(/^\/(?:property|property-in-[a-z0-9-]+)\/([^/]+)$/);
+  return m ? `/property/${m[1]}` : pathname;
+};
+
 function PageTransition({ children }) {
   const { pathname } = useLocation();
   return (
-    <div key={pathname} className="page-enter">
+    <div key={pageKey(pathname)} className="page-enter">
       {children}
     </div>
   );
@@ -93,6 +101,7 @@ export default function App() {
                 <Route path="/saved" element={guard(<SavedPage />)} />
                 <Route path="/profile" element={guard(<ProfilePage />)} />
                 <Route path="/compare" element={<ComparePage />} />
+                <Route path="/compare/:pair" element={<ComparePage />} />
                 <Route path="/assistant" element={<AssistantPage />} />
                 <Route path="/locality/:city/:locality" element={<LocalityPage />} />
                 <Route path="/methodology" element={<MethodologyPage />} />

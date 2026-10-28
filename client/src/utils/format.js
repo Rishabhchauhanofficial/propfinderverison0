@@ -77,6 +77,19 @@ export function propertyPath(property) {
   return `/property/${property?.slug || propertyId(property)}`;
 }
 
+/**
+ * Compare page for 2–4 listings: /compare/<slug>-vs-<slug>, e.g.
+ * /compare/3-bhk-apartment-in-sector-137-noida-73-vs-2-bhk-flat-in-dwarka-12.
+ * Listings saved before slugs were kept fall back to their id.
+ */
+export function comparePath(properties = []) {
+  const keys = properties.map((p) => p?.slug || propertyId(p)).filter(Boolean);
+  return keys.length ? `/compare/${keys.join('-vs-')}` : '/compare';
+}
+
+/** The listings named in a /compare/<a>-vs-<b> address. */
+export const compareKeys = (pair = '') => String(pair).split('-vs-').filter(Boolean).slice(0, 4);
+
 export function hasCoords(property) {
   const loc = property?.location;
   return loc && loc.lat !== null && loc.lat !== undefined && loc.lng !== null && loc.lng !== undefined;

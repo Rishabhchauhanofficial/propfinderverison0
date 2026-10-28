@@ -384,6 +384,11 @@ test('AI compare: requires two properties and returns conditional comparison', a
   assert.equal(r.status, 200);
   assert.equal(r.data.items.length, 2);
   assert.match(r.data.summary.text, /not a recommendation for everyone|tie|leads overall|not enough data/);
+  // /compare/<slug>-vs-<slug>: slugs work too, in the order given.
+  const slugs = list.data.items.slice(0, 2).map((p) => p.slug).reverse();
+  const bySlug = await t.api('/api/ai/compare', { method: 'POST', body: { ids: slugs } });
+  assert.equal(bySlug.status, 200);
+  assert.deepEqual(bySlug.data.items.map((it) => it.property.slug), slugs);
 });
 
 test('AI description drafting is for listers only', async () => {
