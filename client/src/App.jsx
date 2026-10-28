@@ -87,6 +87,9 @@ export default function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/buy" element={<SearchPage mode="buy" />} />
                 <Route path="/rent" element={<SearchPage mode="rent" />} />
+                {/* /buy/kanpur, /rent/sector-137-noida: a place from the location tree */}
+                <Route path="/buy/:place" element={<SearchPage mode="buy" />} />
+                <Route path="/rent/:place" element={<SearchPage mode="rent" />} />
                 <Route path="/commercial" element={<SearchPage mode="commercial" />} />
                 <Route path="/search" element={<SearchPage mode="all" />} />
                 <Route path="/projects" element={<ProjectsPage />} />

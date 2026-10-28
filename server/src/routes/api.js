@@ -22,6 +22,7 @@ router.get('/stats', misc.publicStats);
 router.get('/methodology', misc.methodology);
 router.get('/market/benchmark', misc.benchmark);
 router.get('/geo/geocode', misc.geocode);
+router.get('/explore', misc.explore);
 router.get('/localities/:city/:locality/insights', misc.localityInsights);
 router.post('/contact', optionalAuth, writeLimiter, misc.contact);
 

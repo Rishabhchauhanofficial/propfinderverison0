@@ -8,6 +8,8 @@ process.env.PHONE_SCAN = 'fixture';
 delete process.env.AI_API_KEY;
 // Never search real RERA portals from tests; rera.test.mjs drives a local fake portal.
 process.env.RERA_AUTO_CHECK = 'off';
+// Visitor location comes from the x-test-geo header ("lat,lng") instead of an IP lookup.
+process.env.GEOIP_PROVIDER = 'fixture';
 // Never touch a real database from tests.
 delete process.env.MONGODB_URI;
 

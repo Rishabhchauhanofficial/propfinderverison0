@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { errorMessage, listProperties, saveSearch } from '../api/client.js';
+import { errorMessage, getLocation, listProperties, saveSearch } from '../api/client.js';
+import { useExplore } from '../hooks/useExplore.js';
 import FilterSidebar from '../components/FilterSidebar.jsx';
 import PropertyCard from '../components/PropertyCard.jsx';
 import MapView from '../components/MapView.jsx';
@@ -69,6 +70,29 @@ export default function SearchPage({ mode = 'all' }) {
   const filters = useMemo(() => parseFilters(new URLSearchParams(queryKey), preset), [queryKey, preset]);
   const { user } = useAuth();
   const toast = useToast();
+  const { place } = useParams();
+  const navigate = useNavigate();
+  const [placeInfo, setPlaceInfo] = useState(null);
+  // Approximate visitor location (from the network): with no place or filters chosen, nearest first.
+  const here = useExplore()?.here;
+  const fromKey = here ? `${here.lat},${here.lng}` : '';
+
+  useEffect(() => {
+    setPlaceInfo(null);
+    if (!place) return undefined;
+    let live = true;
+    getLocation(place)
+      .then((d) => {
+        if (!live) return;
+        // An alias (/buy/gurgaon) moves to the place's own address (/buy/gurugram).
+        if (d.redirect) navigate(`/${mode === 'rent' ? 'rent' : 'buy'}/${d.redirect}${window.location.search}`, { replace: true });
+        else setPlaceInfo(d);
+      })
+      .catch(() => live && setPlaceInfo({ missing: true }));
+    return () => {
+      live = false;
+    };
+  }, [place, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [result, setResult] = useState({ status: 'loading', items: [], total: 0, pages: 1, facets: null, error: '' });
   const [reloadKey, setReloadKey] = useState(0);
@@ -84,15 +108,23 @@ export default function SearchPage({ mode = 'all' }) {
     const f = parseFilters(new URLSearchParams(queryKey), preset);
     setResult((r) => ({ ...r, status: 'loading', error: '' }));
     const params = { ...f, radiusKm: f.near ? f.radiusKm : '', limit: PAGE_SIZE };
+    if (place) params.location = place;
+    // Nearest to the visitor first: by default on an open search, or when picked from the sort menu.
+    const urlSort = new URLSearchParams(queryKey).get('sort');
+    const open = !place && !f.city && !f.locality && !f.pinCode && !f.q && !urlSort;
+    if (fromKey && !f.near && (urlSort === 'nearest' || open)) {
+      params.from = fromKey;
+      delete params.sort;
+    } else if (urlSort === 'nearest') delete params.sort;
     if (preset.commercial) params.commercial = '1';
     if (mode === 'commercial' && !new URLSearchParams(queryKey).get('listingType')) delete params.listingType;
     listProperties(params)
-      .then((data) => !cancelled && setResult({ status: 'ready', items: data.items ?? [], total: data.total ?? 0, pages: data.pages ?? 1, facets: data.facets ?? null, error: '' }))
+      .then((data) => !cancelled && setResult({ status: 'ready', items: data.items ?? [], total: data.total ?? 0, pages: data.pages ?? 1, facets: data.facets ?? null, sort: data.sort, error: '' }))
       .catch((err) => !cancelled && setResult((r) => ({ ...r, status: 'error', items: [], error: errorMessage(err) })));
     return () => {
       cancelled = true;
     };
-  }, [queryKey, reloadKey, preset, mode]);
+  }, [queryKey, reloadKey, preset, mode, place, fromKey]);
 
   const updateParams = useCallback(
     (patch, { keepPage = false } = {}) => {
@@ -144,7 +176,11 @@ export default function SearchPage({ mode = 'all' }) {
   }
 
   const isRent = filters.listingType === 'rent';
-  const title = `${mode === 'commercial' ? 'Commercial properties' : isRent ? 'Properties for rent' : 'Properties for sale'}${filters.locality ? ` in ${filters.locality}` : ''}${filters.city ? `${filters.locality ? ',' : ' in'} ${filters.city}` : ''}`;
+const placeName = placeInfo?.location
+    ? [...(placeInfo.breadcrumb || [])].reverse().filter((c) => ['locality', 'city', 'town', 'state'].includes(c.type)).slice(0, 2).map((c) => c.name).join(', ')
+    : '';
+  const where = placeName || [filters.locality, filters.city].filter(Boolean).join(', ');
+  const title = `${mode === 'commercial' ? 'Commercial properties' : isRent ? 'Properties for rent' : 'Properties for sale'}${where ? ` in ${where}` : ''}`;
   const cities = result.facets?.cities ?? [];
 
   const activeChips = [
@@ -169,6 +205,17 @@ export default function SearchPage({ mode = 'all' }) {
     filters.excludeDemo && { key: 'demo', label: 'No demo', clear: { excludeDemo: '' } },
     filters.near && { key: 'near', label: `Near you (${filters.radiusKm} km)`, clear: { near: '', radiusKm: '' } },
   ].filter(Boolean);
+
+  if (placeInfo?.missing) {
+    return (
+      <div className="container section">
+        <Helmet><title>Place not found | PropFinder</title><meta name="robots" content="noindex" /></Helmet>
+        <EmptyState icon="📍" title="We don't know this place yet" action={<Link className="btn btn--primary" to={mode === 'rent' ? '/rent' : '/buy'}>Browse all listings</Link>}>
+          Try searching by city or locality instead.
+        </EmptyState>
+      </div>
+    );
+  }
 
   const loading = result.status === 'loading';
   const failed = result.status === 'error';
@@ -221,6 +268,7 @@ export default function SearchPage({ mode = 'all' }) {
             <div>
               <h1 className="results__title">{title}</h1>
               <p className="results__count">{loading && result.items.length === 0 ? 'Searching…' : `${result.total.toLocaleString('en-IN')} properties found`}</p>
+              {result.sort === 'nearest' && here && <p className="small muted">Nearest to {here.city || 'your area'} first · approximate, worked out from your network</p>}
             </div>
 
             <div className="results__controls">
@@ -229,9 +277,9 @@ export default function SearchPage({ mode = 'all' }) {
               </button>
               <button type="button" className="btn btn--outline btn--sm" onClick={handleSave}>☆ Save search</button>
               <label className="sr-only" htmlFor="sort-select">Sort results</label>
-              <select id="sort-select" className="select select--sm" value={filters.sort} onChange={(e) => updateParams({ sort: e.target.value })}>
+              <select id="sort-select" className="select select--sm" value={result.sort === 'nearest' ? 'nearest' : filters.sort} onChange={(e) => updateParams({ sort: e.target.value })}>
                 {filters.near && <option value="">Nearest first</option>}
-                {SORT_OPTIONS.filter((s) => s.value !== 'relevance' || filters.q).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                {SORT_OPTIONS.filter((s) => (s.value !== 'relevance' || filters.q) && (s.value !== 'nearest' || here)).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>
               <div className="seg seg--sm" role="group" aria-label="Result view">
                 <button type="button" className={`seg__btn${view === 'list' ? ' is-active' : ''}`} aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button>

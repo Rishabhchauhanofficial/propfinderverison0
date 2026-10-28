@@ -1,13 +1,48 @@
 import { Link } from 'react-router-dom';
+import { useExplore } from '../hooks/useExplore.js';
 
-const POPULAR_CITIES = ['Mumbai', 'Bengaluru', 'Delhi', 'Gurugram', 'Pune', 'Noida'];
+/** One column of links that follow the listings (see server/src/services/exploreService.js). */
+function LinkColumn({ heading, items, inline = false }) {
+  if (!items?.length) return null;
+  return (
+    <div>
+      <h4 className="footer__heading">{heading}</h4>
+      <ul className={`footer__list${inline ? ' footer__list--inline' : ''}`}>
+        {items.map((it) => (
+          <li key={it.path}>
+            <Link to={it.path} title={it.count ? `${it.count} listing${it.count === 1 ? '' : 's'}` : undefined}>{it.label}</Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/*
+ * Places, localities, projects and fresh listings near the visitor's approximate location
+ * (from the network, no permission prompt). Only places that have listings appear, so a new
+ * listing in Agra adds Agra here.
+ */
+function NearbyLinks() {
+  const x = useExplore();
+  if (!x || (!x.cities?.length && !x.fresh?.length)) return null;
+  const near = x.near?.name;
+  return (
+    <div className="container footer__nearby">
+      <LinkColumn heading={near ? `Property near ${near}` : 'Property by city'} items={x.cities} />
+      <LinkColumn heading={near ? `Popular localities near ${near}` : 'Popular localities'} items={x.localities} />
+      <LinkColumn heading="New projects" items={x.projects} />
+      <LinkColumn heading="Fresh listings" items={x.fresh} />
+    </div>
+  );
+}
 
 export default function Footer() {
   const year = new Date().getFullYear();
 
   return (
     <footer className="footer">
-      <div className="container footer__grid footer__grid--4">
+      <div className="container footer__grid footer__grid--3">
         <div>
           <div className="brand brand--light">
             <span className="brand__mark" aria-hidden="true">PF</span>
@@ -39,17 +74,9 @@ export default function Footer() {
           </ul>
         </div>
 
-        <div>
-          <h4 className="footer__heading">Popular cities</h4>
-          <ul className="footer__list footer__list--inline">
-            {POPULAR_CITIES.map((city) => (
-              <li key={city}>
-                <Link to={`/buy?city=${encodeURIComponent(city)}`}>{city}</Link>
-              </li>
-            ))}
-          </ul>
-        </div>
       </div>
+
+      <NearbyLinks />
 
       <div className="container footer__bottom">
         <span>© {year} PropFinder.</span>

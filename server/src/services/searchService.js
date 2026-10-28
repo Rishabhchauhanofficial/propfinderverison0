@@ -221,6 +221,23 @@ export async function search(q = {}, { withFacets = true } = {}) {
   } else {
     pipeline.push({ $match: filter });
   }
+  // from=lat,lng (the visitor's approximate location): nearest first, nothing excluded.
+  const from = !near && !q.sort && !keyword ? parseNear(q.from) : null;
+  if (from) {
+    const cos = Math.cos((from.lat * Math.PI) / 180);
+    pipeline.push({
+      $addFields: {
+        _fromD2: {
+          $cond: [
+            { $and: [{ $isNumber: '$location.lat' }, { $isNumber: '$location.lng' }] },
+            { $add: [{ $pow: [{ $subtract: ['$location.lat', from.lat] }, 2] }, { $pow: [{ $multiply: [{ $subtract: ['$location.lng', from.lng] }, cos] }, 2] }] },
+            1e9,
+          ],
+        },
+      },
+    });
+    sort = { _fromD2: 1, createdAt: -1 };
+  }
   pipeline.push(relevanceStage(keyword));
   pipeline.push({ $addFields: { _ppsf: { $cond: [{ $gt: ['$areaSqft', 0] }, { $divide: ['$price', '$areaSqft'] }, null] } } });
   pipeline.push({ $sort: { ...sort, _id: 1 } });
@@ -245,7 +262,7 @@ export async function search(q = {}, { withFacets = true } = {}) {
   let facets = null;
   if (withFacets) facets = await computeFacets(near ? { _id: { $in: res.ids.map((d) => d._id) } } : filter);
 
-  return { items, total, page, pages: Math.ceil(total / limit), facets, sort: near && !q.sort ? 'distance' : sortKey };
+  return { items, total, page, pages: Math.ceil(total / limit), facets, sort: near && !q.sort ? 'distance' : from ? 'nearest' : sortKey };
 }
 
 /** Normalise a lean/aggregated property into the public card shape. */

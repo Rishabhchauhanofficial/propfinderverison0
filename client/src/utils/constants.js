@@ -35,6 +35,7 @@ export const BHK_OPTIONS = [1, 2, 3, 4, 5];
 
 export const SORT_OPTIONS = [
   { value: 'relevance', label: 'Most relevant' },
+  { value: 'nearest', label: 'Nearest to you' },
   { value: 'newest', label: 'Newest first' },
   { value: 'price_asc', label: 'Price: low to high' },
   { value: 'price_desc', label: 'Price: high to low' },

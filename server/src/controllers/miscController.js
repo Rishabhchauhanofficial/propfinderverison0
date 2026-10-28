@@ -1,3 +1,5 @@
+import { approxLocation } from '../services/geoIpService.js';
+import { exploreLinks } from '../services/exploreService.js';
 import Property from '../models/Property.js';
 import User from '../models/User.js';
 import { ContactMessage, IntegrationEvent, Project, ReraRecord, Review } from '../models/index.js';
@@ -147,4 +149,17 @@ export const benchmark = wrap(async (req, res) => {
 export const health = wrap(async (req, res) => {
   const [users, rera] = await Promise.all([User.estimatedDocumentCount(), ReraRecord.estimatedDocumentCount()]);
   res.json({ ok: true, service: 'propfinder-api', users, reraRecords: rera });
+});
+
+// GET /api/explore — places, localities, projects and fresh listings near the visitor's
+// approximate (network) location; India-wide when it can't be told. No permission prompt.
+export const explore = wrap(async (req, res) => {
+  const here = await approxLocation(req);
+  const links = await exploreLinks(here);
+  res.set('Cache-Control', 'private, max-age=300');
+  res.json({
+    // Rounded to ~1 km: enough to sort by distance, no more precise than the lookup itself.
+    here: here ? { lat: Math.round(here.lat * 100) / 100, lng: Math.round(here.lng * 100) / 100, city: here.city || '', region: here.region || '', approximate: true } : null,
+    ...links,
+  });
 });

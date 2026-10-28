@@ -124,6 +124,9 @@ export const getLocalities = () => http.get('/localities').then(unwrap);
 export const getLocalityInsights = (city, locality) => http.get(`/localities/${enc(city)}/${enc(locality)}/insights`).then(unwrap);
 export const geocode = (q) => http.get('/geo/geocode', { params: { q } }).then(unwrap);
 export const getStats = () => http.get('/stats').then(unwrap);
+/** Links near the visitor's approximate location (no permission prompt). */
+export const getExplore = () => http.get('/explore').then(unwrap);
+export const getLocation = (slug) => http.get(`/locations/${enc(slug)}`).then(unwrap);
 export const getMethodology = () => http.get('/methodology').then(unwrap);
 
 /* ---------- ai ---------- */

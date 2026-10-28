@@ -4,6 +4,7 @@ import { Lead, ReraRecord, SearchEvent, Favorite } from '../models/index.js';
 import { search, suggest as suggestTerms, toCard, CARD_PROJECTION } from '../services/searchService.js';
 import { stateCodeFor, stateCodeFromTree, authorityFor } from '../services/reraService.js';
 import { autoCheckEnabled, queueCheck } from '../services/reraAutoCheck.js';
+import { clearExploreCache } from '../services/exploreService.js';
 import { notify } from '../services/notificationService.js';
 import { audit, badRequest, cleanText, forbidden, isId, notFound, str, toNum, wrap } from '../utils/http.js';
 import { haversineKm, isValidCoords } from '../utils/geo.js';
@@ -264,6 +265,7 @@ export const create = wrap(async (req, res) => {
   await syncReraRecord(property, req);
   if (property.isModified()) await property.save();
   await property.populate('owner', OWNER_FIELDS);
+  clearExploreCache(); // a new place shows up in the footer links straight away
   await audit(req, 'property.create', 'property', property._id, { status, duplicateOf: dup?._id });
   res.status(201).json({
     ...serialize(property),
@@ -298,6 +300,7 @@ export const update = wrap(async (req, res) => {
   await syncReraRecord(property, req);
   await property.save();
   await property.populate('owner', OWNER_FIELDS);
+  clearExploreCache();
   await audit(req, 'property.update', 'property', property._id, { by: req.role });
   res.json(serialize(property));
 });
