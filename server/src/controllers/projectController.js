@@ -1,7 +1,8 @@
 import Property from '../models/Property.js';
 import { Project, Developer, ReraRecord, Review } from '../models/index.js';
 import { CARD_PROJECTION, toCard } from '../services/searchService.js';
-import { summarize as reraSummary, stateCodeFor, authorityFor } from '../services/reraService.js';
+import { summarize as reraSummary, stateCodeFor, stateCodeFromTree, authorityFor } from '../services/reraService.js';
+import { autoCheckEnabled, queueCheck } from '../services/reraAutoCheck.js';
 import { slugify } from '../utils/slug.js';
 import { assignLocation } from '../services/locationService.js';
 import { cardImages, gateMedia, validateMedia } from '../services/mediaService.js';
@@ -88,10 +89,10 @@ async function syncProjectRera(project, b, req) {
     return;
   }
   if (project.rera?.number === number) return;
-  const state = stateCodeFor({ state: b.rera?.state || project.state, city: project.city }) || '';
+  const state = stateCodeFor({ state: b.rera?.state }) || (await stateCodeFromTree(project)) || stateCodeFor({ state: project.state, city: project.city }) || '';
   const authority = authorityFor(state);
   project.rera = { number, state, status: 'not-verified' };
-  await ReraRecord.findOneAndUpdate(
+  const record = await ReraRecord.findOneAndUpdate(
     { project: project._id, property: null },
     {
       project: project._id,
@@ -103,10 +104,12 @@ async function syncProjectRera(project, b, req) {
       status: 'not-verified',
       method: 'not-checked',
       submitted: { projectName: project.name, promoterName: project.developerName, possessionDate: project.possessionDate },
+      autoCheck: { nextAt: autoCheckEnabled() ? new Date() : null },
       $push: { history: { status: 'not-verified', note: 'Submitted by builder.', by: req.userId } },
     },
-    { upsert: true }
+    { upsert: true, new: true }
   );
+  if (autoCheckEnabled()) queueCheck(record._id).catch(() => {});
 }
 
 export const create = wrap(async (req, res) => {

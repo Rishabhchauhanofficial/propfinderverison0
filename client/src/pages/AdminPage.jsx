@@ -60,14 +60,69 @@ function Overview() {
   );
 }
 
-function ReraReview({ record, onDone }) {
+const AUTO_OUTCOME = { found: 'Found on the portal', 'not-found': 'Not found on the portal', 'needs-human': 'Needs a person', skipped: 'Skipped' };
+const isoDay = (d) => (d ? String(d).slice(0, 10) : '');
+
+function AutoCheck({ a }) {
+  if (!a?.outcome) return <p className="muted">Not checked automatically yet.</p>;
+  return (
+    <div className="auto-check">
+      <p>
+        <strong>Automatic check:</strong> {AUTO_OUTCOME[a.outcome] || a.outcome}
+        {a.suggestedStatus && <> → <ReraBadge status={a.suggestedStatus} small /></>} · {formatDate(a.at)}
+        {a.engine && <span className="muted"> · {a.engine === 'ai' ? 'AI navigator' : a.engine === 'recipe' ? 'portal recipe' : 'heuristic'}</span>}
+      </p>
+      {a.reason && <p className="muted">{a.reason}</p>}
+      {a.disagrees && <p className="text-danger">The automatic result differs from the decision a reviewer saved. Please re-check.</p>}
+      {a.excerpt && <pre className="auto-check__excerpt">{a.excerpt}</pre>}
+      <p>
+        {a.sourceUrl && <a href={a.sourceUrl} target="_blank" rel="noopener noreferrer">Page checked</a>}
+        {a.screenshot && <> · <button type="button" className="link-btn" onClick={() => openPrivateFile(a.screenshot)}>Screenshot</button></>}
+        {a.nextAt && <span className="muted"> · next check {formatDate(a.nextAt)}</span>}
+      </p>
+    </div>
+  );
+}
+
+function ReraReview({ record: initial, onDone }) {
   const act = useAct();
+  const [record, setRecord] = useState(initial);
+  const [checking, setChecking] = useState(false);
   const [form, setForm] = useState({
     status: 'verified',
     statusNote: '',
     official: { projectName: record.official?.projectName || record.submitted?.projectName || '', promoterName: record.official?.promoterName || record.submitted?.promoterName || '', registrationStatus: record.official?.registrationStatus || '', registeredOn: '', validUntil: '', declaredCompletion: '', sourceUrl: record.official?.sourceUrl || '' },
   });
   const [check, setCheck] = useState(null);
+  const runCheck = () =>
+    act(async () => {
+      setChecking(true);
+      try {
+        const r = await admin.reraCheck(record._id);
+        if (!r.available) return setCheck(r);
+        setCheck(null);
+        setRecord(r.record);
+        const found = r.record.autoCheck?.official || {};
+        if (r.record.autoCheck?.outcome === 'found') {
+          setForm((f) => ({
+            ...f,
+            status: r.record.autoCheck.suggestedStatus || f.status,
+            official: {
+              ...f.official,
+              projectName: found.projectName || f.official.projectName,
+              promoterName: found.promoterName || f.official.promoterName,
+              registrationStatus: found.registrationStatus || f.official.registrationStatus,
+              registeredOn: isoDay(found.registeredOn) || f.official.registeredOn,
+              validUntil: isoDay(found.validUntil) || f.official.validUntil,
+              declaredCompletion: isoDay(found.declaredCompletion) || f.official.declaredCompletion,
+              sourceUrl: r.record.autoCheck.sourceUrl || f.official.sourceUrl,
+            },
+          }));
+        }
+      } finally {
+        setChecking(false);
+      }
+    });
   const o = form.official;
   const setO = (k, v) => setForm({ ...form, official: { ...o, [k]: v } });
   return (
@@ -77,9 +132,10 @@ function ReraReview({ record, onDone }) {
         <p>Lister submitted: project “{record.submitted?.projectName || '—'}”, promoter “{record.submitted?.promoterName || '—'}”{record.submitted?.possessionDate ? `, possession ${formatDate(record.submitted.possessionDate)}` : ''}.</p>
         <p>
           Open the official portal: <a href={record.officialUrl} target="_blank" rel="noopener noreferrer">{record.officialUrl || 'unknown authority'}</a>.{' '}
-          <button type="button" className="link-btn" onClick={() => act(async () => setCheck(await admin.reraCheck(record._id)))}>Try automated check</button>
+          <button type="button" className="link-btn" disabled={checking} onClick={runCheck}>{checking ? 'Searching the portal… (up to 2 min)' : 'Run automatic check now'}</button>
         </p>
         {check && <p className="muted">{check.message || JSON.stringify(check)}</p>}
+        <AutoCheck a={record.autoCheck} />
         {record.evidence?.length > 0 && (
           <p>Evidence: {record.evidence.map((e) => <button key={e.url} type="button" className="link-btn" onClick={() => openPrivateFile(e.url)}>{e.name || 'file'}</button>)}</p>
         )}
@@ -124,7 +180,7 @@ function ReraQueue() {
       {res.data && !res.data.items.length && <p className="muted">Nothing in this queue.</p>}
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Registration</th><th>Listing / project</th><th>State</th><th>Status</th><th>Evidence</th><th>Updated</th><th /></tr></thead>
+          <thead><tr><th>Registration</th><th>Listing / project</th><th>State</th><th>Status</th><th>Auto check</th><th>Evidence</th><th>Updated</th><th /></tr></thead>
           <tbody>
             {res.data?.items.map((r) => (
               <tr key={r._id}>
@@ -132,6 +188,7 @@ function ReraQueue() {
                 <td>{r.property ? <Link to={propertyPath(r.property)}>{r.property.title}</Link> : 'Project record'} {r.property?.isDemo && <DemoBadge small />}</td>
                 <td>{r.state}</td>
                 <td><ReraBadge status={r.status} small /></td>
+                <td className="small">{AUTO_OUTCOME[r.autoCheck?.outcome] || '—'}{r.autoCheck?.disagrees ? ' ⚠' : ''}</td>
                 <td>{r.evidence?.length || 0}</td>
                 <td className="small">{formatDate(r.updatedAt)}</td>
                 <td><button type="button" className="btn btn--outline btn--sm" onClick={() => setOpen(r)}>Review</button></td>

@@ -6,13 +6,13 @@ import {
   DUE_DILIGENCE_CHECKLIST,
   RERA_SCOPE_DISCLAIMER,
   authorityFor,
-  checkOfficial,
   computeDiscrepancies,
   summarize,
 } from '../services/reraService.js';
 import { notify } from '../services/notificationService.js';
 import { audit, badRequest, cleanText, forbidden, isId, notFound, paging, str, wrap } from '../utils/http.js';
 import { propertyPath } from '../utils/slug.js';
+import { autoCheckEnabled, queueCheck } from '../services/reraAutoCheck.js';
 
 const REVIEW_STATUSES = ['verified', 'found-needs-review', 'not-verified', 'mismatch', 'not-found', 'not-applicable'];
 
@@ -76,22 +76,18 @@ export const queue = wrap(async (req, res) => {
   res.json({ items, total, page, pages: Math.ceil(total / limit) });
 });
 
-// POST /api/admin/rera/:recordId/check — try an official adapter, if one exists.
+// POST /api/admin/rera/:recordId/check — search the state portal now (takes up to ~2 minutes).
 export const runCheck = wrap(async (req, res) => {
   if (!isId(req.params.recordId)) throw notFound('Record not found');
   const record = await ReraRecord.findById(req.params.recordId);
   if (!record) throw notFound('Record not found');
-  const result = await checkOfficial(record.state, record.registrationNumber).catch((err) => ({ available: true, error: err.message }));
-  if (!result.available) {
+  if (!autoCheckEnabled()) {
     const a = authorityFor(record.state);
-    return res.json({
-      available: false,
-      message: `No automated official feed is configured for ${a?.state || record.state}. Verify manually on ${a?.url || 'the state RERA portal'} and record the result.`,
-      officialUrl: a?.url || '',
-    });
+    return res.json({ available: false, message: `Automatic checks are off (RERA_AUTO_CHECK=off). Verify manually on ${a?.url || 'the state RERA portal'}.` });
   }
-  if (result.error) return res.status(502).json({ available: true, error: `Official source check failed: ${result.error}` });
-  res.json(result);
+  const updated = await queueCheck(record._id);
+  await audit(req, 'rera.autocheck', 'rera', record._id, { outcome: updated.autoCheck?.outcome });
+  res.json({ available: true, record: updated });
 });
 
 // PUT /api/admin/rera/:recordId  { status, official: {...}, statusNote }

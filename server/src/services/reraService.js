@@ -60,6 +60,16 @@ export function stateCodeFor({ state, city } = {}) {
   return CITY_STATE[String(city || '').trim().toLowerCase()] || null;
 }
 
+/** State code from the listing's place in the location tree (Noida → Uttar Pradesh → UP). */
+export async function stateCodeFromTree(doc) {
+  const ids = [...(doc?.ancestors || []), doc?.locationId].filter(Boolean);
+  if (!ids.length) return null;
+  const { default: Location } = await import('../models/Location.js');
+  const state = await Location.findOne({ _id: { $in: ids }, type: 'state' }).select('name aliases').lean();
+  if (!state) return null;
+  return [state.name, ...(state.aliases || [])].map((n) => STATE_NAME_TO_CODE[String(n).toLowerCase()]).find(Boolean) || null;
+}
+
 export function authorityFor(code) {
   return code && RERA_AUTHORITIES[code] ? { code, ...RERA_AUTHORITIES[code] } : null;
 }
@@ -131,13 +141,37 @@ const norm = (s) =>
     .replace(/\b(pvt|private|ltd|limited|llp|the|developers?|builders?|infra(structure)?|realty|projects?)\b/g, '')
     .replace(/[^a-z0-9]/g, '');
 
+// Same name if equal after cleaning, or the longer one only adds a leading sector number or
+// "M/S" ("Eden Estate" / "102 EDEN ESTATE"). Anything added after the name ("Phase 2", "II",
+// "Tower B") is a different registration.
+const words = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && norm(w) === w);
+export function sameName(a, b) {
+  const x = norm(a);
+  const y = norm(b);
+  if (!x || !y || x === y) return true;
+  const [short, long] = [words(a), words(b)].sort((p, q) => p.length - q.length);
+  if (!short.length) return true;
+  for (let i = 0; i + short.length <= long.length; i += 1) {
+    if (short.every((w, j) => long[i + j] === w)) {
+      const before = long.slice(0, i);
+      const after = long.slice(i + short.length);
+      return !after.length && before.every((w) => /^\d+$|^ms?$|^s$/.test(w));
+    }
+  }
+  return false;
+}
+
 /** Compare what the lister submitted with the official record. */
 export function computeDiscrepancies(submitted = {}, official = {}) {
   const out = [];
-  if (official.projectName && submitted.projectName && norm(official.projectName) !== norm(submitted.projectName)) {
+  if (official.projectName && submitted.projectName && !sameName(official.projectName, submitted.projectName)) {
     out.push(`Project name differs: listing says "${submitted.projectName}", official record says "${official.projectName}".`);
   }
-  if (official.promoterName && submitted.promoterName && norm(official.promoterName) !== norm(submitted.promoterName)) {
+  if (official.promoterName && submitted.promoterName && !sameName(official.promoterName, submitted.promoterName)) {
     out.push(`Promoter differs: listing says "${submitted.promoterName}", official record says "${official.promoterName}".`);
   }
   if (official.declaredCompletion && submitted.possessionDate) {
@@ -186,6 +220,7 @@ export function summarize({ property, record }) {
     authority,
     officialUrl: record?.official?.sourceUrl || record?.officialUrl || authority?.url || '',
     method: record?.method || 'not-checked',
+    autoCheckedAt: record?.autoCheck?.at || null,
     lastVerifiedAt: record?.lastVerifiedAt || null,
     statusNote: record?.statusNote || '',
     official: record?.status && record.status !== 'not-verified' ? record.official : null,

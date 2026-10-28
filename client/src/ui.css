@@ -492,3 +492,8 @@
 @media (max-width: 560px) { .activity-prefs__row { grid-template-columns: 1fr; } .activity-timeline li { grid-template-columns: 22px 1fr; } .activity-timeline time { grid-column: 2; } }
 
 .doc-list li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* RERA automatic check (admin) */
+.auto-check { border-top: 1px solid #edf0f5; margin-top: 8px; padding-top: 8px; }
+.auto-check__excerpt { white-space: pre-wrap; max-height: 160px; overflow: auto; background: #f6f8fb; padding: 8px; border-radius: 6px; font-size: .8rem; }
+.text-danger { color: var(--c-bad, #9b1c1c); }

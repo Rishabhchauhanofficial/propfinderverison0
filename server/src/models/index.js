@@ -86,7 +86,23 @@ const reraRecordSchema = new Schema(
       index: true,
     },
     statusNote: { type: String, default: '' },
-    method: { type: String, enum: ['not-checked', 'official-api', 'manual-review'], default: 'not-checked' },
+    method: { type: String, enum: ['not-checked', 'official-api', 'automated', 'manual-review'], default: 'not-checked' },
+    // Last automatic search of the state portal (services/reraAutoCheck.js).
+    autoCheck: {
+      outcome: { type: String, enum: ['', 'found', 'not-found', 'needs-human', 'skipped'], default: '' },
+      reason: { type: String, default: '' },
+      at: { type: Date, default: null },
+      engine: { type: String, default: '' }, // recipe | ai | heuristic
+      steps: { type: [String], default: [] },
+      sourceUrl: { type: String, default: '' },
+      screenshot: { type: String, default: '' }, // private file, admins only
+      excerpt: { type: String, default: '' },
+      official: { type: Schema.Types.Mixed, default: {} },
+      suggestedStatus: { type: String, default: '' },
+      disagrees: { type: Boolean, default: false }, // differs from a person's decision
+      attempts: { type: Number, default: 0 },
+      nextAt: { type: Date, default: null, index: true },
+    },
     // What the lister claims.
     submitted: {
       projectName: { type: String, default: '' },

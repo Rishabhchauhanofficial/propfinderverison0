@@ -5,6 +5,7 @@ import Property from './models/Property.js';
 import { seedDatabase } from './data/seed.js';
 import { runMigrations } from './data/migrate.js';
 import { stopOcr, warmUpOcr } from './services/phoneScan.js';
+import { startAutoChecks, stopAutoChecks } from './services/reraAutoCheck.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -34,6 +35,8 @@ async function start() {
   });
   // Load the OCR engine now, so the first upload isn't slow and a broken install shows in the log.
   warmUpOcr();
+  // Search state RERA portals for new numbers, retries and monthly re-checks.
+  startAutoChecks();
 
   // Shut down cleanly (Ctrl+C, nodemon restarts) so the in-memory DB removes its temp files.
   let stopping = false;
@@ -44,6 +47,7 @@ async function start() {
     server.close();
     try {
       await stopOcr();
+      await stopAutoChecks();
       await disconnectDB();
     } finally {
       process.exit(0);

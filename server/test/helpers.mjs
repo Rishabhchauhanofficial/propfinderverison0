@@ -6,6 +6,8 @@ process.env.JWT_SECRET = 'test-secret';
 // Photo phone-number scan: deterministic stand-in for OCR (text after 'OCRTEXT:' in the file).
 process.env.PHONE_SCAN = 'fixture';
 delete process.env.AI_API_KEY;
+// Never search real RERA portals from tests; rera.test.mjs drives a local fake portal.
+process.env.RERA_AUTO_CHECK = 'off';
 // Never touch a real database from tests.
 delete process.env.MONGODB_URI;
 

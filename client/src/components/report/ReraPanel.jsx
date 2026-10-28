@@ -56,7 +56,7 @@ export default function ReraPanel({ propertyId, isOwner }) {
       <dl className="specs specs--2">
         <div className="spec"><dt>Registration number (as listed)</dt><dd>{r.registrationNumber || '—'}</dd></div>
         <div className="spec"><dt>Authority</dt><dd>{r.authority ? r.authority.authority : 'Unknown — set the state on the listing'}</dd></div>
-        <div className="spec"><dt>Verification method</dt><dd>{r.method === 'manual-review' ? 'Manual review against the official portal' : r.method === 'official-api' ? 'Official data feed' : 'Not checked yet'}</dd></div>
+        <div className="spec"><dt>Verification method</dt><dd>{{ 'manual-review': 'Manual review against the official portal', automated: 'Automatic search of the official portal', 'official-api': 'Official data feed' }[r.method] || 'Not checked yet'}</dd></div>
         <div className="spec"><dt>Last verified</dt><dd>{r.lastVerifiedAt ? formatDate(r.lastVerifiedAt) : '—'}</dd></div>
       </dl>
 

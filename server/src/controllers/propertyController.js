@@ -2,7 +2,8 @@ import Property, { LISTING_STATUSES, COMMERCIAL_TYPES } from '../models/Property
 import User, { LISTER_ROLES } from '../models/User.js';
 import { Lead, ReraRecord, SearchEvent, Favorite } from '../models/index.js';
 import { search, suggest as suggestTerms, toCard, CARD_PROJECTION } from '../services/searchService.js';
-import { stateCodeFor, authorityFor } from '../services/reraService.js';
+import { stateCodeFor, stateCodeFromTree, authorityFor } from '../services/reraService.js';
+import { autoCheckEnabled, queueCheck } from '../services/reraAutoCheck.js';
 import { notify } from '../services/notificationService.js';
 import { audit, badRequest, cleanText, forbidden, isId, notFound, str, toNum, wrap } from '../utils/http.js';
 import { haversineKm, isValidCoords } from '../utils/geo.js';
@@ -100,7 +101,12 @@ async function findDuplicate(p, excludeId) {
 async function syncReraRecord(property, req) {
   const number = property.rera?.number;
   if (!number) return;
-  const state = stateCodeFor({ state: property.rera.state || property.state, city: property.city }) || property.rera.state || '';
+  const state =
+    stateCodeFor({ state: property.rera.state }) ||
+    (await stateCodeFromTree(property)) ||
+    stateCodeFor({ state: property.state, city: property.city }) ||
+    property.rera.state ||
+    '';
   const existing = await ReraRecord.findOne({ property: property._id });
   if (existing && existing.registrationNumber === number && existing.state === state) return;
   const authority = authorityFor(state);
@@ -121,14 +127,19 @@ async function syncReraRecord(property, req) {
     official: {},
     discrepancies: [],
     lastVerifiedAt: null,
+    autoCheck: { nextAt: autoCheckEnabled() ? new Date() : null },
   };
+  let saved;
   if (existing) {
+    saved = existing;
     existing.set(fields);
     existing.history.push({ status: 'not-verified', note: 'Registration number changed by lister; verification reset.', by: req.userId });
     await existing.save();
   } else {
-    await ReraRecord.create({ ...fields, history: [{ status: 'not-verified', note: 'Submitted by lister.', by: req.userId }] });
+    saved = await ReraRecord.create({ ...fields, history: [{ status: 'not-verified', note: 'Submitted by lister.', by: req.userId }] });
   }
+  // Search the state portal in the background; the listing saves straight away.
+  if (autoCheckEnabled()) queueCheck(saved._id).catch(() => {});
   property.rera.status = 'not-verified';
   property.rera.state = state;
 }
@@ -283,8 +294,8 @@ export const update = wrap(async (req, res) => {
     const err = validateListing(property);
     if (err) throw badRequest(err);
   }
+  await assignLocation(property); // first, so the RERA state can come from the location tree
   await syncReraRecord(property, req);
-  await assignLocation(property);
   await property.save();
   await property.populate('owner', OWNER_FIELDS);
   await audit(req, 'property.update', 'property', property._id, { by: req.role });
