@@ -1,19 +1,48 @@
 import crypto from 'node:crypto';
 import { Conversation } from '../models/index.js';
 import { answer } from '../services/chatService.js';
+import { approxLocation } from '../services/geoIpService.js';
 import { badRequest, cleanText, isId, str, wrap } from '../utils/http.js';
 
 const MAX_TURNS_STORED = 60;
+const PAGE_KINDS = new Set(['home', 'search', 'property', 'project', 'locality', 'tools', 'post', 'dashboard', 'tour-editor', 'saved', 'compare', 'account', 'guide', 'other']);
+const PAGE_FILTERS = ['listingType', 'city', 'locality', 'propertyType', 'commercial', 'bedrooms', 'minPrice', 'maxPrice'];
 
 const validSession = (s) => /^[a-zA-Z0-9_-]{8,64}$/.test(String(s || ''));
 
 async function loadConversation(req, sessionId) {
   // Signed-in users own their conversations; anonymous ones are keyed by the session id only.
-  const filter = req.userId ? { user: req.userId, sessionId } : { user: null, sessionId };
-  return Conversation.findOne(filter);
+  if (!req.userId) return Conversation.findOne({ user: null, sessionId });
+  const own = await Conversation.findOne({ user: req.userId, sessionId });
+  if (own) return own;
+  // Signing in mid-conversation keeps the chat: the anonymous conversation becomes the user's.
+  return Conversation.findOneAndUpdate({ user: null, sessionId }, { $set: { user: req.userId } }, { new: true });
 }
 
-// POST /api/chat  { message, sessionId, propertyId?, compareIds?[] }  → text/event-stream
+/** The screen the user is on, as described by the client: { kind, title, filters, itemIds }. */
+function cleanPage(p) {
+  if (!p || typeof p !== 'object' || !PAGE_KINDS.has(p.kind)) return null;
+  const filters = {};
+  for (const k of PAGE_FILTERS) {
+    const v = p.filters?.[k];
+    if (v != null && v !== '' && String(v).length <= 80) filters[k] = String(v);
+  }
+  return {
+    kind: p.kind,
+    title: cleanText(p.title, 140),
+    filters,
+    itemIds: (Array.isArray(p.itemIds) ? p.itemIds : []).filter(isId).slice(0, 12),
+  };
+}
+
+// Recent turns kept in the browser; used when the server has no copy (e.g. after a restart).
+const clientHistory = (h) =>
+  (Array.isArray(h) ? h : [])
+    .filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string' && m.content.trim())
+    .slice(-8)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }));
+
+// POST /api/chat  { message, sessionId, propertyId?, compareIds?[], page?, history?[] }  → text/event-stream
 export async function chat(req, res) {
   const b = req.body || {};
   const message = cleanText(b.message, 1500);
@@ -39,7 +68,7 @@ export async function chat(req, res) {
   try {
     let convo = await loadConversation(req, sessionId);
     if (!convo) convo = new Conversation({ user: req.userId || null, sessionId, messages: [] });
-    const history = convo.messages.map((m) => ({ role: m.role, content: m.content }));
+    const history = convo.messages.length ? convo.messages.map((m) => ({ role: m.role, content: m.content })) : clientHistory(b.history);
     const lastCards = [...convo.messages].reverse().find((m) => m.role === 'assistant' && m.cards?.length)?.cards || [];
 
     const result = await answer(
@@ -50,6 +79,8 @@ export async function chat(req, res) {
         compareIds: (Array.isArray(b.compareIds) ? b.compareIds : []).filter(isId).slice(0, 4),
         lastCardIds: lastCards.map((c) => c.id).filter(isId),
         user: req.user ? { id: req.userId, role: req.role, name: req.user.name } : null,
+        page: cleanPage(b.page),
+        locate: () => approxLocation(req),
       },
       emit
     );

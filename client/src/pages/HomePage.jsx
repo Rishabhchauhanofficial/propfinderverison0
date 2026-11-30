@@ -1,20 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { errorMessage, getLocalities, getStats, listProjects, listProperties } from '../api/client.js';
-import PropertyCard from '../components/PropertyCard.jsx';
 import SearchBox from '../components/SearchBox.jsx';
-import { DemoBadge, ErrorState, GridSkeleton, Reveal } from '../components/ui.jsx';
-import { useCountUp, useParallax } from '../hooks/useUi.js';
+import { ErrorState, Reveal, Skeleton } from '../components/ui.jsx';
 import { useChat } from '../context/ChatContext.jsx';
+import { useExplore } from '../hooks/useExplore.js';
 import { PROPERTY_TYPES } from '../utils/constants.js';
-import { formatDate, formatINR, formatPerSqft } from '../utils/format.js';
+import { formatArea, formatINR, labelize, propertyId, propertyPath } from '../utils/format.js';
+import { typePagePath } from '../utils/landing.js';
+import { localityPath } from '../utils/slug.js';
+import './home.css';
 
 const TABS = [
-  { key: 'buy', label: 'Buy', path: '/buy' },
-  { key: 'rent', label: 'Rent', path: '/rent' },
-  { key: 'commercial', label: 'Commercial', path: '/commercial' },
-  { key: 'projects', label: 'New projects', path: '/projects' },
+  { key: 'buy', label: 'Buy', path: '/buy', title: 'Properties to buy in' },
+  { key: 'rent', label: 'Rent', path: '/rent', title: 'Properties for rent in' },
+  { key: 'commercial', label: 'Commercial', path: '/commercial', title: 'Commercial spaces in' },
+  { key: 'projects', label: 'New projects', path: '/projects', title: 'New projects in' },
+  { key: 'plots', label: 'Plots', path: '/buy', type: 'plot', title: 'Plots for sale in' },
 ];
 
 const TYPE_TILES = [
@@ -23,258 +26,323 @@ const TYPE_TILES = [
   { value: 'villa', label: 'Villas', icon: '🏡' },
   { value: 'builder-floor', label: 'Builder floors', icon: '🏘️' },
   { value: 'plot', label: 'Plots / Land', icon: '📐' },
-  { value: 'office', label: 'Offices', icon: '💼', path: '/commercial' },
-  { value: 'retail-shop', label: 'Shops', icon: '🏬', path: '/commercial' },
-  { value: 'commercial', label: 'Commercial', icon: '🏗️', path: '/commercial' },
+  { value: 'office', label: 'Offices', icon: '💼' },
+  { value: 'retail-shop', label: 'Shops', icon: '🏬' },
+  { value: 'commercial', label: 'Commercial', icon: '🏗️' },
 ];
 
 const toList = (data) => (Array.isArray(data) ? data : data?.items ?? []);
+const plus = (n) => (n > 0 ? `${n.toLocaleString('en-IN')}+` : '');
 
-function Counter({ value, label, suffix = '' }) {
-  const [n, ref] = useCountUp(value);
+/** Horizontal row of cards with previous/next buttons (swipe on touch screens). */
+function Rail({ children, label }) {
+  const ref = useRef(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  const update = () => {
+    const el = ref.current;
+    if (el) setEdges({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 8 });
+  };
+  useEffect(update, [children]);
+  const move = (dir) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.9, behavior: 'smooth' });
   return (
-    <div className="stat" ref={ref}>
-      <strong>{value == null ? '—' : `${n.toLocaleString('en-IN')}${suffix}`}</strong>
-      <span>{label}</span>
+    <div className="rail">
+      {!edges.start && <button type="button" className="rail__btn rail__btn--prev" aria-label={`Previous ${label}`} onClick={() => move(-1)}>‹</button>}
+      <div className="rail__track" ref={ref} onScroll={update}>{children}</div>
+      {!edges.end && <button type="button" className="rail__btn rail__btn--next" aria-label={`More ${label}`} onClick={() => move(1)}>›</button>}
     </div>
   );
 }
 
+function ListingTile({ p }) {
+  const href = propertyPath(p);
+  const what = [p.bedrooms ? `${p.bedrooms} BHK` : '', labelize(p.propertyType)].filter(Boolean).join(' ');
+  return (
+    <article className="hl-card">
+      <Link to={href} className="hl-card__img" aria-label={p.title}>
+        {p.images?.[0] ? <img src={p.images[0]} alt="" loading="lazy" decoding="async" width="320" height="200" /> : <span className="hl-card__ph">No photo</span>}
+        <span className="hl-card__deal">{p.listingType === 'rent' ? 'Rent' : 'Sale'}</span>
+        {p.hasVirtualTour && <span className="hl-card__tour">360°</span>}
+      </Link>
+      <div className="hl-card__body">
+        <Link to={href} className="hl-card__title">{p.title}</Link>
+        <span className="hl-card__meta">{what}{p.areaSqft ? ` · ${formatArea(p.areaSqft)}` : ''}</span>
+        <span className="hl-card__meta">{[p.locality, p.city].filter(Boolean).join(', ')}</span>
+        <strong className="hl-card__price">{formatINR(p.price, p.listingType)}</strong>
+        <Link to={`${href}#contact`} className="btn btn--outline btn--sm hl-card__cta">Contact</Link>
+      </div>
+    </article>
+  );
+}
+
+function ProjectTile({ p }) {
+  return (
+    <Link to={`/projects/${p.slug}`} className="hp-card">
+      <span className="hp-card__img" style={p.images?.[0] ? { backgroundImage: `url("${p.images[0]}")` } : undefined} aria-hidden="true" />
+      <span className="hp-card__body">
+        <strong className="hp-card__name">{p.name}</strong>
+        <span className="hp-card__dev">by {p.developerName}</span>
+        <span className="hp-card__meta">{p.configurations?.length ? `${p.configurations.join(', ')} Apartments` : labelize(p.status)}</span>
+        <span className="hp-card__meta">{p.locality}, {p.city}</span>
+        <span className="hp-card__price">{p.priceFrom ? `${formatINR(p.priceFrom)} – ${formatINR(p.priceTo)}` : 'Price on request'}</span>
+      </span>
+    </Link>
+  );
+}
+
+const TileSkeletons = ({ n = 4, className, h }) => Array.from({ length: n }, (_, i) => <Skeleton key={i} className={className} w="" h={h} r={12} />);
+
 export default function HomePage() {
   const navigate = useNavigate();
   const { ask } = useChat();
-  const parallax = useParallax(0.3);
   const [tab, setTab] = useState('buy');
   const [propertyType, setPropertyType] = useState('');
   const [query, setQuery] = useState('');
 
   const [stats, setStats] = useState(null);
-  const [localities, setLocalities] = useState({ status: 'loading', items: [], error: '' });
-  const [featured, setFeatured] = useState({ status: 'loading', items: [], error: '' });
-  const [projects, setProjects] = useState([]);
+  const explore = useExplore();
+  const [localities, setLocalities] = useState([]);
+  const [listings, setListings] = useState({ status: 'loading', items: [], error: '' });
+  const [projects, setProjects] = useState({ status: 'loading', items: [] });
 
   useEffect(() => {
     let cancelled = false;
-    getStats().then((s) => !cancelled && setStats(s)).catch(() => {});
-    getLocalities()
-      .then((data) => !cancelled && setLocalities({ status: 'ready', items: toList(data).slice(0, 8), error: '' }))
-      .catch((err) => !cancelled && setLocalities({ status: 'error', items: [], error: errorMessage(err) }));
-    listProperties({ sort: 'newest', limit: 8 })
-      .then((data) => !cancelled && setFeatured({ status: 'ready', items: toList(data), error: '' }))
-      .catch((err) => !cancelled && setFeatured({ status: 'error', items: [], error: errorMessage(err) }));
-    listProjects({ limit: 3 }).then((d) => !cancelled && setProjects(d.items || [])).catch(() => {});
+    const set = (fn) => (v) => !cancelled && fn(v);
+    getStats().then(set(setStats)).catch(() => {});
+    getLocalities().then(set((d) => setLocalities(toList(d).slice(0, 12)))).catch(() => {});
+    listProperties({ sort: 'newest', limit: 12 })
+      .then(set((d) => setListings({ status: 'ready', items: toList(d), error: '' })))
+      .catch(set((err) => setListings({ status: 'error', items: [], error: errorMessage(err) })));
+    listProjects({ limit: 6 })
+      .then(set((d) => setProjects({ status: 'ready', items: d.items || [] })))
+      .catch(set(() => setProjects({ status: 'ready', items: [] })));
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const base = TABS.find((t) => t.key === tab);
+  const active = TABS.find((t) => t.key === tab);
+  const city = explore?.near?.name || 'India';
+  const chips = explore?.localities?.length
+    ? explore.localities.map((l) => ({ name: l.name, path: l.path }))
+    : localities.slice(0, 6).map((l) => ({ name: l.locality, path: localityPath(l.city, l.locality) }));
 
   function go(extra = {}) {
     const params = new URLSearchParams();
-    if (propertyType && tab !== 'projects') params.set('propertyType', propertyType);
+    const type = active.type || propertyType;
+    if (type) params.set('propertyType', type);
     for (const [k, v] of Object.entries(extra)) if (v) params.set(k, v);
-    navigate(`${base.path}${params.toString() ? `?${params}` : ''}`);
+    navigate(`${active.path}${params.toString() ? `?${params}` : ''}`);
   }
 
   function handleSearch(e) {
     e?.preventDefault();
     if (tab === 'projects') return navigate(`/projects${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''}`);
-    go({ q: query.trim() });
+    return go({ q: query.trim() });
   }
+
+  const typeOptions = PROPERTY_TYPES.filter((t) => (tab === 'commercial' ? ['commercial', 'office', 'retail-shop'].includes(t.value) : true));
 
   return (
     <>
       <Helmet>
-        <title>PropFinder — Buy, Rent & Verify Property in India with AI Insights</title>
+        <title>nookdoor — Buy, Rent & Verify Property in India with AI Insights</title>
         <meta name="description" content="Search homes, plots, offices and new projects across India. Every listing gets an AI property report with nearby schools, metro, hospitals, price vs comparable listings and RERA status." />
       </Helmet>
 
-      <section className="hero hero--v2">
-        <div className="hero__bg" style={{ transform: `translate3d(0, ${parallax}px, 0)` }} aria-hidden="true" />
-        <div className="container hero__inner">
-          <p className="hero__eyebrow">AI-powered property intelligence for India</p>
-          <h1 className="hero__title">
-            Find a home you can <span>trust</span>
-          </h1>
-          <p className="hero__sub">Search listings, then see the evidence: nearby facilities from map data, price vs comparable listings, RERA registration status and moderated reviews.</p>
+      <section className="hh">
+        <div className="hh__art" aria-hidden="true" />
+        <div className="container hh__inner">
+          <h1 className="hh__title">{active.title} {city}</h1>
+          <p className="hh__sub">
+            {stats?.listings ? <><strong>{plus(stats.listings)}</strong> listings</> : 'Listings'}
+            {stats?.verifiedRera ? <> · <strong>{plus(stats.verifiedRera)}</strong> RERA verified</> : ' with RERA status and AI property reports'}
+          </p>
 
-          <form className="search-box" onSubmit={handleSearch} role="search">
-            <div className="seg seg--tabs" role="tablist" aria-label="Search type">
+          <form className="hh__search" onSubmit={handleSearch} role="search">
+            <div className="hh__tabs" role="tablist" aria-label="Search type">
               {TABS.map((t) => (
-                <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`seg__btn${tab === t.key ? ' is-active' : ''}`} onClick={() => setTab(t.key)}>
+                <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`hh__tab${tab === t.key ? ' is-active' : ''}`} onClick={() => { setTab(t.key); setPropertyType(''); }}>
                   {t.label}
                 </button>
               ))}
             </div>
-
-            <div className="search-box__fields">
-              <div className="search-box__field search-box__field--grow">
+            <div className="hh__fields">
+              <div className="hh__query">
+                <span className="hh__icon" aria-hidden="true">⌕</span>
                 <span className="sr-only">City, locality, PIN code or project</span>
                 <SearchBox
                   value={query}
                   onChange={setQuery}
-                  placeholder="City, locality, PIN code or project — e.g. Whitefield, 560034"
+                  placeholder="Search for locality, landmark, project or builder"
                   onPick={(it) => (it.href ? navigate(it.href) : go(it.params))}
                   onSubmit={() => handleSearch()}
                 />
               </div>
-              {tab !== 'projects' && (
-                <label className="search-box__field">
+              {!['projects', 'plots'].includes(tab) && (
+                <label className="hh__type">
                   <span className="sr-only">Property type</span>
-                  <select className="select select--lg" value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
-                    <option value="">All property types</option>
-                    {PROPERTY_TYPES.filter((t) => (tab === 'commercial' ? ['commercial', 'office', 'retail-shop'].includes(t.value) : true)).map((t) => (
-                      <option key={t.value} value={t.value}>{t.label}</option>
-                    ))}
+                  <select className="select" value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
+                    <option value="">All types</option>
+                    {typeOptions.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                 </label>
               )}
-              <button type="submit" className="btn btn--accent btn--lg">Search</button>
+              <button type="submit" className="btn btn--primary hh__go">Search</button>
             </div>
           </form>
 
-          <div className="hero__ai">
-            <span>Or just ask:</span>
-            {['3 BHK in Gurgaon under ₹4 crore', 'What should I check before paying a booking amount?'].map((q) => (
-              <button key={q} type="button" className="hero__ai-chip" onClick={() => ask(q)}>
-                “{q}”
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
+          {chips.length > 0 && (
+            <div className="hh__chips">
+              <span className="hh__chips-label">📍 Popular localities</span>
+              <div className="hh__chips-row">
+                {chips.map((c) => <Link key={c.path} to={c.path} className="hh__chip">{c.name} ›</Link>)}
+              </div>
+            </div>
+          )}
 
-      <div className="stats-strip">
-        <div className="container stats-strip__inner">
-          <Counter value={stats?.listings} label="Active listings" />
-          <Counter value={stats?.localities} label="Localities covered" />
-          <Counter value={stats?.projects} label="New projects" />
-          <Counter value={stats?.verifiedRera} label="RERA-verified listings" />
-        </div>
-        {stats?.demoListings > 0 && (
-          <p className="container tiny muted stats-strip__note">
-            <DemoBadge small /> {stats.demoListings} of {stats.listings} listings are demo data used to illustrate the platform.
+          <p className="hh__owner">
+            Are you a property owner? <Link to="/post">Sell / Rent for FREE</Link>
           </p>
-        )}
-      </div>
-
-      <section className="container section">
-        <Reveal className="section__head">
-          <h2 className="section__title">Explore by property type</h2>
-        </Reveal>
-        <div className="type-grid">
-          {TYPE_TILES.map((t, i) => (
-            <Reveal key={t.value} delay={i * 40}>
-              <Link to={`${t.path || '/buy'}?propertyType=${t.value}`} className="type-tile">
-                <span className="type-tile__icon" aria-hidden="true">{t.icon}</span>
-                <span className="type-tile__label">{t.label}</span>
-              </Link>
-            </Reveal>
-          ))}
         </div>
       </section>
 
-      <section className="how">
-        <div className="container">
-          <Reveal className="section__head section__head--center">
-            <h2 className="section__title">Evidence, not hype</h2>
-            <p className="muted">Every listing gets a transparent AI Property Intelligence Report.</p>
-          </Reveal>
-          <div className="how__grid">
-            {[
-              ['🗺️', 'Real nearby data', 'Schools, hospitals, metro, markets and more from OpenStreetMap, with distances — clearly marked as straight-line.'],
-              ['📊', 'Price vs comparables', 'Asking price per sq ft against similar active listings, with sample size. No fake valuations when data is thin.'],
-              ['🛡️', 'RERA transparency', 'Registration numbers checked against the right state authority, with evidence, dates and any mismatches.'],
-              ['⭐', 'Moderated reviews', 'Ratings for maintenance, construction and connectivity. Listers can reply but never delete reviews.'],
-            ].map(([icon, h, p], i) => (
-              <Reveal key={h} className="how__card" delay={i * 80}>
-                <span className="how__icon" aria-hidden="true">{icon}</span>
-                <h3>{h}</h3>
-                <p className="muted">{p}</p>
-              </Reveal>
-            ))}
-          </div>
-          <p className="center small"><Link to="/methodology">How the scores are calculated →</Link></p>
-        </div>
-      </section>
-
-      <section className="container section">
-        <Reveal className="section__head">
-          <h2 className="section__title">Fresh listings</h2>
-          <Link to="/buy" className="link-btn">View all</Link>
-        </Reveal>
-        {featured.status === 'loading' && <GridSkeleton count={4} />}
-        {featured.status === 'error' && <ErrorState message={featured.error} />}
-        {featured.status === 'ready' && featured.items.length === 0 && <p className="muted">No listings yet. Be the first to <Link to="/post">post a property</Link>.</p>}
-        <div className="results-grid">
-          {featured.items.map((p, i) => (
-            <Reveal key={p.id || p._id} delay={(i % 4) * 60}>
-              <PropertyCard property={p} />
-            </Reveal>
-          ))}
-        </div>
-      </section>
-
-      {projects.length > 0 && (
+      {(projects.status === 'loading' || projects.items.length > 0) && (
         <section className="container section">
-          <Reveal className="section__head">
-            <h2 className="section__title">New projects</h2>
-            <Link to="/projects" className="link-btn">All projects</Link>
+          <Reveal className="hsec__head">
+            <div>
+              <h2 className="hsec__title">High-demand projects to invest now</h2>
+              <p className="hsec__sub">New launches and under-construction projects with RERA details</p>
+            </div>
+            <Link to="/projects" className="hsec__all">See all projects ›</Link>
           </Reveal>
-          <div className="project-grid">
-            {projects.map((p, i) => (
-              <Reveal key={p.id} delay={i * 80}>
-                <Link to={`/projects/${p.slug}`} className="project-card">
-                  <div className="project-card__img" style={p.images?.[0] ? { backgroundImage: `url("${p.images[0]}")` } : undefined} aria-hidden="true" />
-                  <div className="project-card__body">
-                    <div className="project-card__top">
-                      <strong>{p.name}</strong>
-                      {p.isDemo && <DemoBadge small />}
-                    </div>
-                    <span className="muted small">{p.developerName} · {p.locality}, {p.city}</span>
-                    <span className="small">{p.priceFrom ? `${formatINR(p.priceFrom)} – ${formatINR(p.priceTo)}` : 'Price on request'} · {p.configurations?.join(', ')}</span>
-                    <span className="tiny muted">Possession (declared): {p.possessionDate ? formatDate(p.possessionDate) : '—'}</span>
-                  </div>
-                </Link>
-              </Reveal>
-            ))}
+          <div className="hp-grid">
+            {projects.status === 'loading' ? <TileSkeletons n={3} className="hp-card" h={132} /> : projects.items.map((p) => <ProjectTile key={p.id || p._id} p={p} />)}
           </div>
         </section>
       )}
 
       <section className="container section">
-        <Reveal className="section__head">
-          <h2 className="section__title">Popular localities</h2>
+        <Reveal className="hsec__head">
+          <div>
+            <h2 className="hsec__title">Newly-added properties</h2>
+            <p className="hsec__sub">Fresh listings to check out</p>
+          </div>
+          <Link to="/buy" className="hsec__all">See all ›</Link>
         </Reveal>
-        {localities.status === 'error' && <ErrorState message={localities.error} />}
-        <div className="locality-grid">
-          {localities.items.map((l, i) => {
-            const href = `/locality/${encodeURIComponent(l.city)}/${encodeURIComponent(l.locality)}`;
-            const avg = formatPerSqft(l.avgPricePerSqft);
-            return (
-              <Reveal key={`${l.city}-${l.locality}`} delay={(i % 4) * 50}>
-                <Link to={href} className="locality-card">
-                  <div className="locality-card__img" style={l.sampleImage ? { backgroundImage: `url("${l.sampleImage}")` } : undefined} aria-hidden="true" />
-                  <div className="locality-card__body">
-                    <strong>{l.locality}</strong>
-                    <span className="muted">{l.city}</span>
-                    <span className="locality-card__meta">{l.count} listings{avg ? ` · avg asking ${avg}` : ''}</span>
-                  </div>
-                </Link>
-              </Reveal>
-            );
-          })}
+        {listings.status === 'error' && <ErrorState message={listings.error} />}
+        {listings.status === 'ready' && listings.items.length === 0 && <p className="muted">No listings yet. Be the first to <Link to="/post">post a property</Link>.</p>}
+        <Rail label="properties">
+          {listings.status === 'loading' ? <TileSkeletons n={5} className="hl-card" h={320} /> : listings.items.map((p) => <ListingTile key={String(propertyId(p))} p={p} />)}
+        </Rail>
+      </section>
+
+      <section className="container section">
+        <Reveal className="hsec__head">
+          <div>
+            <h2 className="hsec__title">Explore by property type</h2>
+            <p className="hsec__sub">Flats, houses, plots and commercial spaces</p>
+          </div>
+        </Reveal>
+        <Rail label="property types">
+          {TYPE_TILES.map((t) => (
+            <Link key={t.value} to={typePagePath(t.value)} className="ht-tile">
+              <span className="ht-tile__icon" aria-hidden="true">{t.icon}</span>
+              <span className="ht-tile__label">{t.label}</span>
+            </Link>
+          ))}
+        </Rail>
+      </section>
+
+      {localities.length > 0 && (
+        <section className="container section">
+          <Reveal className="hsec__head">
+            <div>
+              <h2 className="hsec__title">Popular localities</h2>
+              <p className="hsec__sub">Prices, nearby facilities and listings by locality</p>
+            </div>
+          </Reveal>
+          <Rail label="localities">
+            {localities.map((l) => (
+              <Link key={`${l.city}-${l.locality}`} to={localityPath(l.city, l.locality)} className="hloc">
+                <span className="hloc__img" style={l.sampleImage ? { backgroundImage: `url("${l.sampleImage}")` } : undefined} aria-hidden="true" />
+                <span className="hloc__body">
+                  <strong>{l.locality}</strong>
+                  <span>{l.city} · {l.count} listings</span>
+                </span>
+              </Link>
+            ))}
+          </Rail>
+        </section>
+      )}
+
+      <section className="container section">
+        <h2 className="hsec__title">Have a property to sell?</h2>
+        <div className="hsell">
+          <span className="hsell__art hsell__art--l" aria-hidden="true">🔑</span>
+          <div className="hsell__body">
+            <p>List your property &amp; connect with buyers and tenants faster</p>
+            <Link to="/post" className="btn btn--outline hsell__btn">Sell your property</Link>
+          </div>
+          <span className="hsell__art hsell__art--r" aria-hidden="true">🏡</span>
         </div>
       </section>
 
-      <section className="cta-band">
-        <div className="container cta-band__inner">
+      <section className="container section">
+        <Reveal className="hsec__head">
           <div>
-            <h2>Owner, agent or builder?</h2>
-            <p>List for free, add your RERA details for verification, and manage leads and site visits from one dashboard.</p>
+            <h2 className="hsec__title">Research and insights</h2>
+            <p className="hsec__sub">Evidence, not hype: check a property before you visit</p>
           </div>
-          <Link to="/post" className="btn btn--accent btn--lg">Post property — it's free</Link>
+        </Reveal>
+        <div className="hin-grid">
+          <Link to="/methodology" className="hin">
+            <span className="hin__icon" aria-hidden="true">📊</span>
+            <strong>Price vs comparables ›</strong>
+            <span>Asking price per sq ft against similar listings</span>
+          </Link>
+          <Link to="/rera" className="hin">
+            <span className="hin__icon" aria-hidden="true">🛡️</span>
+            <strong>RERA check ›</strong>
+            <span>Registration checked against the state authority</span>
+          </Link>
+          <Link to={localities[0] ? localityPath(localities[0].city, localities[0].locality) : '/buy'} className="hin">
+            <span className="hin__icon" aria-hidden="true">🗺️</span>
+            <strong>Locality guides ›</strong>
+            <span>Schools, hospitals and metro near every listing</span>
+          </Link>
+          <button type="button" className="hin" onClick={() => ask('What should I check before paying a booking amount?')}>
+            <span className="hin__icon" aria-hidden="true">💬</span>
+            <strong>Ask nookdoor AI ›</strong>
+            <span>Answers from real listings and RERA data</span>
+          </button>
+        </div>
+      </section>
+
+      <section className="hlinks">
+        <div className="container">
+          <h2 className="hsec__title">Browse top links to search your home</h2>
+          <div className="hlinks__grid">
+            <div>
+              <h3>Property for sale</h3>
+              <ul>
+                {TYPE_TILES.slice(0, 5).map((t) => <li key={t.value}><Link to={typePagePath(t.value)}>{t.label} for sale</Link></li>)}
+              </ul>
+            </div>
+            <div>
+              <h3>Property for rent</h3>
+              <ul>
+                {TYPE_TILES.filter((t) => t.value !== 'plot').slice(0, 5).map((t) => <li key={t.value}><Link to={typePagePath(t.value, 'rent')}>{t.label} for rent</Link></li>)}
+              </ul>
+            </div>
+            {explore?.cities?.length > 0 && (
+              <div>
+                <h3>Popular cities</h3>
+                <ul>
+                  {explore.cities.map((c) => <li key={c.path}><Link to={c.path}>{c.label}</Link></li>)}
+                </ul>
+              </div>
+            )}
+          </div>
         </div>
       </section>
     </>

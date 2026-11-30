@@ -9,8 +9,9 @@ const getSecret = () => {
   return secret || 'dev-secret';
 };
 
-export function signToken(userId) {
-  return jwt.sign({ sub: String(userId) }, getSecret(), { expiresIn: '7d' });
+/** Login token for one device session (see services/sessionService.js). */
+export function signToken(userId, sid, days = 30) {
+  return jwt.sign({ sub: String(userId), sid: String(sid) }, getSecret(), { expiresIn: `${days}d` });
 }
 
 // Returns the decoded payload or throws (TokenExpiredError / JsonWebTokenError).

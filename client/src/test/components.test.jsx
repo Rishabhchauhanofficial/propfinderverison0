@@ -47,9 +47,9 @@ describe('badges', () => {
     render(<FairnessBadge verdict="insufficient-data" />);
     expect(screen.getByText('Not enough comparables')).toBeInTheDocument();
   });
-  it('labels demo data and confidence', () => {
+  it('hides demo labels while SHOW_DEMO_LABELS is off, and shows confidence', () => {
     render(<><DemoBadge /><ConfidencePill level="none" /></>);
-    expect(screen.getByText('Demo')).toBeInTheDocument();
+    expect(screen.queryByText('Demo')).toBeNull();
     expect(screen.getByText('No data')).toBeInTheDocument();
   });
 });
@@ -65,10 +65,10 @@ describe('Markdown (chat)', () => {
 
 describe('PropertyCard', () => {
   const p = { id: 'abc', slug: 'nice-flat', title: '2 BHK Apartment in Baner, Pune', price: 9000000, listingType: 'sale', pricePerSqft: 9000, areaSqft: 1000, bedrooms: 2, bathrooms: 2, propertyType: 'apartment', city: 'Pune', locality: 'Baner', images: [], isDemo: true, owner: { name: 'Agent X', role: 'agent' } };
-  it('shows price, demo badge and links to the slug', () => {
+  it('shows price, no demo badge, and links to the slug', () => {
     render(<MemoryRouter><PropertyCard property={p} /></MemoryRouter>);
     expect(screen.getByText('₹90 Lakh')).toBeInTheDocument();
-    expect(screen.getByText('Demo')).toBeInTheDocument();
+    expect(screen.queryByText('Demo')).toBeNull();
     for (const a of screen.getAllByRole('link', { name: p.title })) expect(a).toHaveAttribute('href', '/property/nice-flat');
     expect(screen.getByRole('button', { name: 'Save to shortlist' })).toBeInTheDocument();
   });

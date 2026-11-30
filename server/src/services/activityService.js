@@ -16,7 +16,7 @@ import { formatINR } from '../utils/format.js';
 export const CONSENT_VERSION = '2026-10-27';
 export const CONSENT_TEXT =
   'Share my property activity with listers I contact: the properties I view, save, compare and enquire about, ' +
-  'my searches and the forms I submit on PropFinder in the last 30 days, so they can suggest better matches. ' +
+  'my searches and the forms I submit on nookdoor in the last 30 days, so they can suggest better matches. ' +
   'I can turn this off at any time in my profile, which deletes this activity.';
 const WINDOW_DAYS = 30;
 const VIEW_DEDUPE_MS = 30 * 60 * 1000;

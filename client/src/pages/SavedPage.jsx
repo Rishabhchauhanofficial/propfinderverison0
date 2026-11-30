@@ -132,7 +132,7 @@ export default function SavedPage() {
   const tab = TABS.some(([k]) => k === sp.get('tab')) ? sp.get('tab') : 'favorites';
   return (
     <div className="container section">
-      <Helmet><title>Saved | PropFinder</title><meta name="robots" content="noindex" /></Helmet>
+      <Helmet><title>Saved | nookdoor</title><meta name="robots" content="noindex" /></Helmet>
       <header className="page-head"><h1>Saved</h1></header>
       <div className="tabs" role="tablist">
         {TABS.map(([k, l]) => (

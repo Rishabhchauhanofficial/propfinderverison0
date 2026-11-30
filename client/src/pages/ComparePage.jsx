@@ -57,7 +57,7 @@ export default function ComparePage() {
   if (ids.length < 2) {
     return (
       <div className="container section">
-        <Helmet><title>Compare properties | PropFinder</title></Helmet>
+        <Helmet><title>Compare properties | nookdoor</title></Helmet>
         <EmptyState icon="⇄" title="Pick at least two properties to compare" action={<Link className="btn btn--primary" to="/buy">Browse listings</Link>}>
           Use the ⇄ button on any listing to add it to your compare list (up to 4).
         </EmptyState>
@@ -93,7 +93,7 @@ export default function ComparePage() {
   return (
     <div className="container section">
       <Helmet>
-        <title>{items.length ? `${items.map((it) => it.property.title).join(' vs ')} | Compare | PropFinder` : 'Compare properties | PropFinder'}</title>
+        <title>{items.length ? `${items.map((it) => it.property.title).join(' vs ')} | Compare | nookdoor` : 'Compare properties | nookdoor'}</title>
         <meta name="description" content={`Side-by-side comparison of ${items.map((it) => it.property.title).join(' and ')}: price, area, RERA, nearby places and rental estimate.`} />
         {canonical && <link rel="canonical" href={`${window.location.origin}${canonical}`} />}
       </Helmet>

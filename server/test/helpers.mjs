@@ -5,13 +5,16 @@ process.env.NEARBY_PROVIDER = process.env.NEARBY_PROVIDER || 'fixture';
 process.env.JWT_SECRET = 'test-secret';
 // Photo phone-number scan: deterministic stand-in for OCR (text after 'OCRTEXT:' in the file).
 process.env.PHONE_SCAN = 'fixture';
-delete process.env.AI_API_KEY;
+// No real AI calls from tests: empty values also stop dotenv loading the keys from server/.env.
+for (const k of ['AI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'OPENAI_API_KEY']) process.env[k] = '';
+// Never send real email or use the real Google / Firebase sign-in settings from tests.
+for (const k of ['GOOGLE_CLIENT_ID', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'FIREBASE_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_PROJECT_ID', 'FIREBASE_APP_ID']) process.env[k] = '';
 // Never search real RERA portals from tests; rera.test.mjs drives a local fake portal.
 process.env.RERA_AUTO_CHECK = 'off';
 // Visitor location comes from the x-test-geo header ("lat,lng") instead of an IP lookup.
 process.env.GEOIP_PROVIDER = 'fixture';
 // Never touch a real database from tests.
-delete process.env.MONGODB_URI;
+process.env.MONGODB_URI = ""; // empty (not deleted) so dotenv cannot load the real one from server/.env
 
 const { connectDB, disconnectDB } = await import('../src/config/db.js');
 const { createApp } = await import('../src/app.js');

@@ -17,4 +17,5 @@ export const apiLimiter = make(60 * 1000, 300, 'Too many requests. Please slow d
 export const authLimiter = make(15 * 60 * 1000, 30, 'Too many sign-in attempts. Try again in a few minutes.');
 export const writeLimiter = make(60 * 1000, 40, 'Too many changes in a short time. Please wait a moment.');
 export const chatLimiter = make(60 * 1000, 20, 'The assistant is getting a lot of messages from you. Please wait a minute.');
+export const tourViewLimiter = make(60 * 1000, 30, 'Too many requests. Please slow down.');
 export const aiLimiter = make(60 * 1000, 30, 'Too many AI analysis requests. Please wait a minute.');

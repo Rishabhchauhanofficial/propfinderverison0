@@ -45,7 +45,7 @@ export const CATEGORIES = {
 const MAX_PER_CATEGORY = 6;
 const TIMEOUT_MS = Number(process.env.NEARBY_TIMEOUT_MS) || 60000;
 // Keep this short: some Overpass front-ends reject long agent strings (HTTP 406).
-const UA = process.env.PLACES_USER_AGENT || 'PropFinder/2.0';
+const UA = process.env.PLACES_USER_AGENT || 'nookdoor/2.0';
 const OVERPASS_MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 
 export const providerName = () => String(process.env.NEARBY_PROVIDER || 'overpass').toLowerCase();

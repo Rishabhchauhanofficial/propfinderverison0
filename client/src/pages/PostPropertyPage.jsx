@@ -36,7 +36,7 @@ export default function PostPropertyPage() {
   return (
     <div className="container page-narrow">
       <Helmet>
-        <title>Post a property | PropFinder</title>
+        <title>Post a property | nookdoor</title>
         <meta name="robots" content="noindex" />
       </Helmet>
 

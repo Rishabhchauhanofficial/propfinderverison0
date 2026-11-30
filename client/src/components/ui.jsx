@@ -140,7 +140,11 @@ export function Modal({ open, title, onClose, children, footer, size = 'md' }) {
 
 /* ---------- badges ---------- */
 
+// Demo badges and notices are hidden for now; set to true to show them again (server: SHOW_DEMO_LABELS=on).
+export const SHOW_DEMO_LABELS = false;
+
 export function DemoBadge({ small = false }) {
+  if (!SHOW_DEMO_LABELS) return null;
   return (
     <span className={`badge badge--demo${small ? ' badge--sm' : ''}`} title="Sample data for demonstration — not a real listing">
       Demo

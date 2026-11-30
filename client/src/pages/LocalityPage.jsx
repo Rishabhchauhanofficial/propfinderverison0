@@ -1,18 +1,50 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { errorMessage, getLocalityInsights, listProperties } from '../api/client.js';
+import { errorMessage, getLocalityInsights, listProperties, resolveLocality } from '../api/client.js';
 import PropertyCard from '../components/PropertyCard.jsx';
 import Reviews from '../components/Reviews.jsx';
 import NearbyMap from '../components/NearbyMap.jsx';
-import { EmptyState, ErrorState, GridSkeleton, PanelSkeleton } from '../components/ui.jsx';
+import { EmptyState, ErrorState, GridSkeleton, PanelSkeleton, SHOW_DEMO_LABELS } from '../components/ui.jsx';
+import { placeLandingPath } from '../utils/landing.js';
 import { formatINR, labelize, propertyId } from '../utils/format.js';
 
 const SHOW = ['metro', 'school', 'hospital', 'supermarket', 'park', 'railway'];
 
-/** Locality landing page: listings, asking-price benchmarks, nearby facilities and reviews. */
+/** /locality/noida/sector-62: the address holds slugs; the guide needs the names (and moves old "Sector%2062" addresses). */
 export default function LocalityPage() {
-  const { city, locality } = useParams();
+  const params = useParams();
+  const { pathname, search } = useLocation();
+  const [found, setFound] = useState(null);
+
+  useEffect(() => {
+    let live = true;
+    setFound(null);
+    resolveLocality(params.city, params.locality)
+      .then((d) => live && setFound(d))
+      .catch(() => live && setFound({ missing: true }));
+    return () => {
+      live = false;
+    };
+  }, [params.city, params.locality]);
+
+  if (!found) return <div className="container section"><GridSkeleton count={3} /></div>;
+  if (found.missing) {
+    return (
+      <div className="container section">
+        <Helmet><title>Locality not found | nookdoor</title><meta name="robots" content="noindex" /></Helmet>
+        <EmptyState icon="📍" title="We don't know this locality yet" action={<Link className="btn btn--primary" to="/buy">Browse all listings</Link>}>
+          Try searching by city or locality instead.
+        </EmptyState>
+      </div>
+    );
+  }
+  if (found.path !== decodeURI(pathname)) return <Navigate to={found.path + search} replace />;
+  return <LocalityGuide {...found} />;
+}
+
+/** Locality landing page: listings, asking-price benchmarks, nearby facilities and reviews. */
+function LocalityGuide({ city, locality, path, place, cityPlace }) {
   const [listings, setListings] = useState({ status: 'loading', items: [], total: 0, error: '' });
   const [insights, setInsights] = useState({ status: 'loading', data: null, error: '' });
 
@@ -49,20 +81,21 @@ export default function LocalityPage() {
   const rent = d?.segments.filter((s) => s.listingType === 'rent') || [];
   const intro = `Explore ${listings.total} active ${listings.total === 1 ? 'listing' : 'listings'} in ${locality}, ${city}, with asking-price benchmarks, nearby schools, hospitals and transport from map data, and resident reviews.`;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const cityHref = cityPlace ? placeLandingPath(cityPlace, 'sale') : `/buy?${new URLSearchParams({ city })}`;
 
   return (
     <div className="container section">
       <Helmet>
-        <title>{`Property in ${locality}, ${city} — prices, amenities & reviews | PropFinder`}</title>
+        <title>{`Property in ${locality}, ${city} — prices, amenities & reviews | nookdoor`}</title>
         <meta name="description" content={intro.slice(0, 160)} />
-        <link rel="canonical" href={`${origin}/locality/${encodeURIComponent(city)}/${encodeURIComponent(locality)}`} />
+        <link rel="canonical" href={`${origin}${path}`} />
         <script type="application/ld+json">
           {JSON.stringify({
             '@context': 'https://schema.org',
             '@type': 'BreadcrumbList',
             itemListElement: [
               { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
-              { '@type': 'ListItem', position: 2, name: city, item: `${origin}/buy?city=${encodeURIComponent(city)}` },
+              { '@type': 'ListItem', position: 2, name: city, item: `${origin}${cityHref}` },
               { '@type': 'ListItem', position: 3, name: locality },
             ],
           })}
@@ -72,7 +105,7 @@ export default function LocalityPage() {
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link>
         <span aria-hidden="true">/</span>
-        <Link to={`/buy?city=${encodeURIComponent(city)}`}>{city}</Link>
+        <Link to={cityHref}>{city}</Link>
         <span aria-hidden="true">/</span>
         <span>{locality}</span>
       </nav>
@@ -83,8 +116,8 @@ export default function LocalityPage() {
           <p className="intro">{intro}</p>
         </div>
         <div className="btn-row">
-          <Link to={`/buy?city=${encodeURIComponent(city)}&locality=${encodeURIComponent(locality)}`} className="btn btn--primary">Buy here</Link>
-          <Link to={`/rent?city=${encodeURIComponent(city)}&locality=${encodeURIComponent(locality)}`} className="btn btn--outline">Rent here</Link>
+          <Link to={place ? placeLandingPath(place, 'sale') : `/buy?${new URLSearchParams({ city, locality })}`} className="btn btn--primary">Buy here</Link>
+          <Link to={place ? placeLandingPath(place, 'rent') : `/rent?${new URLSearchParams({ city, locality })}`} className="btn btn--outline">Rent here</Link>
         </div>
       </header>
 
@@ -103,7 +136,7 @@ export default function LocalityPage() {
                   <tbody>
                     {[...sale, ...rent].map((s) => (
                       <tr key={`${s.listingType}-${s.propertyType}`}>
-                        <td>{labelize(s.propertyType)} · {s.listingType === 'rent' ? 'rent' : 'sale'}{s.demoCount ? <span className="tiny muted"> ({s.demoCount} demo)</span> : null}</td>
+                        <td>{labelize(s.propertyType)} · {s.listingType === 'rent' ? 'rent' : 'sale'}{SHOW_DEMO_LABELS && s.demoCount ? <span className="tiny muted"> ({s.demoCount} demo)</span> : null}</td>
                         <td>{s.count}</td>
                         <td>{s.medianPerSqft != null ? `₹${s.medianPerSqft.toLocaleString('en-IN')}/sq ft${s.listingType === 'rent' ? '/mo' : ''}` : <span className="muted small">needs 3+</span>}</td>
                         <td className="small">{formatINR(s.minPrice, s.listingType)} – {formatINR(s.maxPrice, s.listingType)}</td>

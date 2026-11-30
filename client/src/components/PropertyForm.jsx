@@ -553,7 +553,7 @@ export default function PropertyForm({ initialValues, submitLabel = 'Publish lis
                 ))}
               </div>
             )}
-            <span className="hint">Photos are checked for phone numbers; buyers reach you through PropFinder. Visitors who aren't signed in see the first 2 photos.</span>
+            <span className="hint">Photos are checked for phone numbers; buyers reach you through nookdoor. Visitors who aren't signed in see the first 2 photos.</span>
           </div>
           <div className="form-field form-field--full">
             <span className="form-field__label">Videos and brochures (shown only to signed-in users)</span>
@@ -597,7 +597,7 @@ export default function PropertyForm({ initialValues, submitLabel = 'Publish lis
           )}
           <div className="form-field form-field--full callout">
             <strong>RERA registration</strong>
-            <p className="small muted">Required for most new projects being sold. PropFinder verifies the number against the official state portal — entering it does <em>not</em> make the listing “verified”.</p>
+            <p className="small muted">Required for most new projects being sold. nookdoor verifies the number against the official state portal — entering it does <em>not</em> make the listing “verified”.</p>
           </div>
           <Field label="RERA registration number">
             <input className="input" value={values.reraNumber} disabled={values.reraNotApplicable} onChange={(e) => set('reraNumber', e.target.value)} placeholder="As shown on the registration certificate" />
@@ -616,7 +616,7 @@ export default function PropertyForm({ initialValues, submitLabel = 'Publish lis
 
           <div className="form-field form-field--full">
             <span className="form-field__label">Supporting documents (private)</span>
-            <p className="hint">Registration certificate, approved plan, occupancy certificate… Only you and PropFinder reviewers can open them.</p>
+            <p className="hint">Registration certificate, approved plan, occupancy certificate… Only you and nookdoor reviewers can open them.</p>
             <input ref={docInputRef} type="file" accept="application/pdf,image/*" multiple hidden onChange={(e) => { handleDocs(e.target.files); e.target.value = ''; }} />
             <button type="button" className="btn btn--outline btn--sm" onClick={() => docInputRef.current?.click()} disabled={docUpload.busy}>{docUpload.busy ? 'Uploading…' : 'Upload documents'}</button>
             {docUpload.error && <span className="field-error">{docUpload.error}</span>}

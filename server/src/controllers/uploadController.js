@@ -26,7 +26,7 @@ fs.mkdirSync(MEDIA_DIR, { recursive: true });
 fs.mkdirSync(TMP_DIR, { recursive: true });
 
 // Detect type from file content, not the client-supplied mimetype/extension.
-function sniff(buf) {
+export function sniff(buf) {
   if (buf.length < 12) return null;
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { mime: 'image/jpeg', ext: '.jpg' };
   if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { mime: 'image/png', ext: '.png' };
@@ -62,7 +62,7 @@ function multerError(err) {
 }
 
 // POST /api/uploads (field "images") -> { urls, rejected } — public listing photos.
-// Every photo is scanned for phone numbers; photos showing one are refused (contact goes through PropFinder).
+// Every photo is scanned for phone numbers; photos showing one are refused (contact goes through nookdoor).
 export function handleUpload(req, res, next) {
   imageUpload(req, res, async (err) => {
     try {

@@ -83,7 +83,7 @@ const publicReview = (r, viewerId) => ({
   relationshipVerified: Boolean(r.verifiedRelationship),
   photos: r.photos,
   status: r.status,
-  author: { id: String(r.author?._id || r.author), name: r.author?.name || 'PropFinder user' },
+  author: { id: String(r.author?._id || r.author), name: r.author?.name || 'nookdoor user' },
   replies: (r.replies || []).map((x) => ({ id: String(x._id), body: x.body, authorName: x.authorName, authorRole: x.authorRole, createdAt: x.createdAt })),
   createdAt: r.createdAt,
   editedAt: r.editedAt,
@@ -193,10 +193,10 @@ export const reply = wrap(async (req, res) => {
   if (!review || review.status !== 'published') throw notFound('Review not found');
   const target = await resolveTarget(review.targetType, review.targetType === 'locality' ? review.targetKey : review.targetKey);
   const isOwner = target.ownerIds.includes(req.userId);
-  if (!isOwner && req.role !== 'admin') throw forbidden('Only the lister, the developer or PropFinder staff can reply.');
+  if (!isOwner && req.role !== 'admin') throw forbidden('Only the lister, the developer or nookdoor staff can reply.');
   const body = cleanText(req.body?.body, 2000);
   if (body.length < 5) throw badRequest('Write a reply.');
-  review.replies.push({ author: req.userId, authorName: req.user.name, authorRole: req.role === 'admin' ? 'PropFinder team' : isOwner ? 'Lister / developer' : req.role, body });
+  review.replies.push({ author: req.userId, authorName: req.user.name, authorRole: req.role === 'admin' ? 'nookdoor team' : isOwner ? 'Lister / developer' : req.role, body });
   await review.save();
   await notify(review.author, { type: 'review', title: 'Someone replied to your review', body: body.slice(0, 120) });
   res.status(201).json({ ok: true });

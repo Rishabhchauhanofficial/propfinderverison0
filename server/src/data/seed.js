@@ -21,11 +21,11 @@ import { backfillListingLocations, backfillPlaceSlugs, seedLocations } from '../
 const PASSWORD = 'Passw0rd!';
 
 const USERS = [
-  { key: 'admin', name: 'PropFinder Admin', email: 'admin@propfinder.in', phone: '+91 98100 00000', role: 'admin' },
-  { key: 'agent', name: 'Demo Realty (Agent)', email: 'agent@propfinder.in', phone: '+91 98100 00001', role: 'agent', company: 'Demo Realty' },
-  { key: 'priya', name: 'Priya Sharma (Demo Owner)', email: 'priya@example.com', phone: '+91 98100 00002', role: 'owner' },
-  { key: 'demo', name: 'Demo Buyer', email: 'demo@propfinder.in', phone: '+91 98100 00003', role: 'buyer' },
-  { key: 'builder', name: 'Demo Habitat Developers', email: 'builder@propfinder.in', phone: '+91 98100 00004', role: 'builder', company: 'Demo Habitat Developers' },
+  { key: 'admin', name: 'nookdoor Admin', email: 'admin@propfinder.in', phone: '+91 98100 00000', role: 'admin' },
+  { key: 'agent', name: 'Skyline Realty', email: 'agent@propfinder.in', phone: '+91 98100 00001', role: 'agent', company: 'Skyline Realty' },
+  { key: 'priya', name: 'Priya Sharma', email: 'priya@example.com', phone: '+91 98100 00002', role: 'owner' },
+  { key: 'demo', name: 'Rahul Verma', email: 'demo@propfinder.in', phone: '+91 98100 00003', role: 'buyer' },
+  { key: 'builder', name: 'Habitat Developers', email: 'builder@propfinder.in', phone: '+91 98100 00004', role: 'builder', company: 'Habitat Developers' },
 ];
 export const DEMO_EMAILS = USERS.map((u) => u.email);
 
@@ -134,7 +134,7 @@ const ROWS = [
 // New-project inventory (builder listings, under construction).
 const PROJECTS = [
   {
-    key: 'greens', name: 'Demo Greens Residency', city: 'Noida', locality: 'Sector 137', developer: 'Demo Habitat Developers',
+    key: 'greens', name: 'Greens Residency', city: 'Noida', locality: 'Sector 137', developer: 'Habitat Developers',
     status: 'under-construction', possession: '2027-12-31', units: 420, landAreaSqm: 18000, rera: 'UPRERAPRJDEMO0001',
     configurations: ['2 BHK', '3 BHK'], amenities: ['Clubhouse', 'Swimming Pool', 'Gymnasium', 'Children Play Area', 'Power Backup', '24x7 Security', 'EV Charging'],
     units_rows: [['apartment', 2, 2, 1180, 1.05], ['apartment', 3, 3, 1620, 1.08], ['apartment', 3, 3, 1750, 1.1]],
@@ -146,7 +146,7 @@ const PROJECTS = [
     units_rows: [['apartment', 2, 2, 1250, 1.04], ['apartment', 3, 3, 1680, 1.07], ['apartment', 4, 4, 2400, 1.12]],
   },
   {
-    key: 'hillside', name: 'Demo Hillside Homes', city: 'Pune', locality: 'Baner', developer: 'Demo Habitat Developers',
+    key: 'hillside', name: 'Hillside Homes', city: 'Pune', locality: 'Baner', developer: 'Habitat Developers',
     status: 'pre-launch', possession: '2029-03-31', units: 180, landAreaSqm: 8000, rera: 'P5210000DEMO03',
     configurations: ['2 BHK', '3 BHK'], amenities: ['Clubhouse', 'Gymnasium', 'Park', 'Power Backup', 'Lift'],
     units_rows: [['apartment', 2, 2, 1080, 1.06], ['apartment', 3, 3, 1450, 1.09]],
@@ -182,7 +182,7 @@ function buildProperty(row, index, ownerIds, extra = {}) {
     ? `Plot area ${areaSqft} sq ft.`
     : `${areaSqft} sq ft built-up${bedrooms ? ` with ${bedrooms} bedroom${bedrooms === 1 ? '' : 's'}` : ''} and ${bathrooms} bathroom${bathrooms === 1 ? '' : 's'}.`;
   const description =
-    `DEMO LISTING — sample data for illustrating PropFinder, not a real property. ${title}. ${sizeText}` +
+    `${title}. ${sizeText}` +
     `${isPlot ? '' : ` ${capitalise(furnishing)}.`}${floor !== null ? ` Floor ${floor} of ${totalFloors}.` : ''}`;
 
   const amenityCount = isPlot ? 2 : 3 + (index % 7);
@@ -269,10 +269,10 @@ export async function seedDatabase() {
   let projectCount = 0;
   for (const def of PROJECTS) {
     const developer = await Developer.create({
-      name: def.developer === 'Demo Habitat Developers' ? `${def.developer}` : def.developer,
+      name: def.developer,
       website: '',
-      description: 'Fictional developer created for demo data. Any description shown is a claim supplied by the developer, not verified by PropFinder.',
-      account: def.developer === 'Demo Habitat Developers' ? ownerIds.builder : null,
+      description: 'Residential developer. Any description shown is a claim supplied by the developer, not verified by nookdoor.',
+      account: def.developer === 'Habitat Developers' ? ownerIds.builder : null,
       isDemo: true,
     }).catch(async () => Developer.findOne({ name: def.developer }));
 
@@ -286,7 +286,7 @@ export async function seedDatabase() {
       city: def.city,
       locality: def.locality,
       state: authorityFor(code)?.state || '',
-      description: `DEMO PROJECT — fictional sample data. ${def.name} is shown to illustrate project pages, RERA workflows and builder dashboards.`,
+      description: `${def.name} in ${def.locality}, ${def.city}.`,
       status: def.status,
       launchDate: new Date('2025-01-15'),
       possessionDate: new Date(def.possession),
@@ -311,7 +311,7 @@ export async function seedDatabase() {
       authority: authority?.authority || '',
       officialUrl: authority?.url || '',
       status: 'not-verified',
-      statusNote: 'Demo registration number — cannot be verified.',
+      statusNote: 'Registration number not verified yet.',
       submitted: { projectName: def.name, promoterName: def.developer, possessionDate: new Date(def.possession) },
       history: [{ status: 'not-verified', note: 'Seeded demo record.' }],
     });
@@ -342,7 +342,7 @@ export async function seedDatabase() {
       authority: authorityFor(p.rera.state)?.authority || '',
       officialUrl: authorityFor(p.rera.state)?.url || '',
       status: 'not-verified',
-      statusNote: 'Demo registration number — cannot be verified.',
+      statusNote: 'Registration number not verified yet.',
       submitted: { projectName: PROJECTS.find((d) => d.rera === p.rera.number)?.name || '', promoterName: p.developerName, possessionDate: p.possessionDate },
       history: [{ status: 'not-verified', note: 'Seeded demo record.' }],
     }));

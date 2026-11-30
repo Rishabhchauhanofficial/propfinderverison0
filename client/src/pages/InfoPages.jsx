@@ -14,10 +14,10 @@ export function AssistantPage() {
   const { pendingMessage, setPendingMessage } = useChat();
   return (
     <div className="container section assistant-page">
-      <Helmet><title>AI property assistant | PropFinder</title></Helmet>
+      <Helmet><title>AI property assistant | nookdoor</title></Helmet>
       <header className="page-head">
         <h1>AI property assistant</h1>
-        <p className="muted">Search in plain language, compare shortlisted homes, check RERA status, ask about schools or metro near a property, or get listing help. Answers come from PropFinder records and cite their sources.</p>
+        <p className="muted">Search in plain language, compare shortlisted homes, check RERA status, ask about schools or metro near a property, or get listing help. Answers come from nookdoor records and cite their sources.</p>
       </header>
       <div className="assistant-layout">
         <div className="panel panel--flush">
@@ -48,7 +48,7 @@ export function ForgotPasswordPage() {
   const [state, setState] = useState({ status: 'idle', msg: '', devUrl: '' });
   return (
     <div className="auth-wrap">
-      <Helmet><title>Reset password | PropFinder</title><meta name="robots" content="noindex" /></Helmet>
+      <Helmet><title>Reset password | nookdoor</title><meta name="robots" content="noindex" /></Helmet>
       <div className="auth-card">
         <h1 className="auth-card__title">Forgot your password?</h1>
         <p className="muted auth-card__sub">Enter your account email and we’ll send a reset link.</p>
@@ -91,7 +91,7 @@ export function ResetPasswordPage() {
   const [state, setState] = useState({ status: 'idle', msg: '' });
   return (
     <div className="auth-wrap">
-      <Helmet><title>Choose a new password | PropFinder</title><meta name="robots" content="noindex" /></Helmet>
+      <Helmet><title>Choose a new password | nookdoor</title><meta name="robots" content="noindex" /></Helmet>
       <div className="auth-card">
         <h1 className="auth-card__title">Choose a new password</h1>
         {state.status === 'done' ? (
@@ -133,7 +133,7 @@ export function ContactPage() {
   const [state, setState] = useState({ status: 'idle', msg: '' });
   return (
     <div className="container page-narrow section">
-      <Helmet><title>Contact & support | PropFinder</title></Helmet>
+      <Helmet><title>Contact & support | nookdoor</title></Helmet>
       <header className="page-head">
         <h1>Contact & support</h1>
         <p className="muted">Questions about a listing, your account, RERA verification or a report? Send us a message. To report a specific listing or review, use the Report button on it.</p>
@@ -184,7 +184,7 @@ export function MethodologyPage() {
   const res = useAsync(getMethodology, []);
   return (
     <div className="container page-narrow section">
-      <Helmet><title>How PropFinder scores properties | Methodology</title><meta name="description" content="How PropFinder's AI Property Intelligence Report calculates location, connectivity, price and documentation scores, and what it does not claim." /></Helmet>
+      <Helmet><title>How nookdoor scores properties | Methodology</title><meta name="description" content="How nookdoor's AI Property Intelligence Report calculates location, connectivity, price and documentation scores, and what it does not claim." /></Helmet>
       <header className="page-head">
         <h1>How the AI Property Intelligence Report works</h1>
         <p className="intro">Scores are built from evidence we can show you. When evidence is missing, the score is left blank and confidence goes down — we never fill gaps with guesses.</p>
@@ -211,13 +211,13 @@ export function MethodologyPage() {
           </section>
           <section className="panel">
             <h2 className="panel__title">Price competitiveness & rental potential</h2>
-            <p className="small">We compare asking price per sq ft with active PropFinder listings in widening tiers (same locality and type and similar size → same locality → within {res.data.comparables.cityRadiusKm} km → same city) and use the first tier with at least {res.data.comparables.minSample} listings. Within ±{res.data.comparables.fairBandPct}% of the median is “near market”. Confidence is high at {res.data.comparables.highConfidenceSample}+ comparables.</p>
+            <p className="small">We compare asking price per sq ft with active nookdoor listings in widening tiers (same locality and type and similar size → same locality → within {res.data.comparables.cityRadiusKm} km → same city) and use the first tier with at least {res.data.comparables.minSample} listings. Within ±{res.data.comparables.fairBandPct}% of the median is “near market”. Confidence is high at {res.data.comparables.highConfidenceSample}+ comparables.</p>
             <p className="small">These are <strong>asking prices, not transaction prices</strong>. No historical price trends or appreciation forecasts are given because no licensed transaction-history source is configured.</p>
             <p className="small">Rental potential = gross yield from the median asking rent per sq ft of comparable rentals. Bands: {res.data.yieldBands.map(([y, s]) => `≥${y}% → ${s}`).join(', ')}.</p>
           </section>
           <section className="panel">
             <h2 className="panel__title">Documentation & verification</h2>
-            <p className="small">A checklist of disclosures (photos, map pin, carpet area, description, documents) and verification (RERA registration verified against the official record; listing checked by PropFinder). RERA counts for 40% only where registration applies. This measures transparency — it is not a legal title check.</p>
+            <p className="small">A checklist of disclosures (photos, map pin, carpet area, description, documents) and verification (RERA registration verified against the official record; listing checked by nookdoor). RERA counts for 40% only where registration applies. This measures transparency — it is not a legal title check.</p>
           </section>
           <p className="disclaimer">Scoring version {res.data.version}. AI scores are estimates and are not guarantees of investment performance, property quality, legal title or future appreciation.</p>
         </>
@@ -232,10 +232,10 @@ export function ReraInfoPage() {
   const res = useAsync(getReraAuthorities, []);
   return (
     <div className="container page-narrow section">
-      <Helmet><title>RERA verification & legal checklist | PropFinder</title><meta name="description" content="State RERA authorities, what PropFinder's RERA verification statuses mean, and the documents to check before buying property in India." /></Helmet>
+      <Helmet><title>RERA verification & legal checklist | nookdoor</title><meta name="description" content="State RERA authorities, what nookdoor's RERA verification statuses mean, and the documents to check before buying property in India." /></Helmet>
       <header className="page-head">
         <h1>RERA verification & due diligence</h1>
-        <p className="intro">Each state and union territory has its own Real Estate Regulatory Authority. PropFinder checks a listing’s registration against the authority for the property’s location.</p>
+        <p className="intro">Each state and union territory has its own Real Estate Regulatory Authority. nookdoor checks a listing’s registration against the authority for the property’s location.</p>
       </header>
       {res.data && (
         <>

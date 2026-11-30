@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { contactLister, errorMessage, requestVisit } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { labelize } from '../utils/format.js';
+import { trackEvent } from '../utils/tracking.js';
 
 /** Enquiry, phone reveal (creates a lead) and site-visit request. */
 export default function ContactPanel({ property }) {
@@ -35,6 +36,7 @@ export default function ContactPanel({ property }) {
         requirements: { budgetMax: form.budgetMax ? Number(form.budgetMax) : null, purpose: form.purpose },
       });
       setState({ status: 'done', msg: r.message, phone: r.phone });
+      trackEvent('generate_lead', { property_id: String(property.id || property._id), lead_source: source });
     } catch (err) {
       setState({ status: 'error', msg: errorMessage(err), phone: null });
     }
@@ -47,6 +49,7 @@ export default function ContactPanel({ property }) {
     try {
       const r = await requestVisit({ propertyId: property.id || property._id, scheduledAt: new Date(visit.when).toISOString(), note: visit.note });
       setState({ status: 'done', msg: r.message });
+      trackEvent('generate_lead', { property_id: String(property.id || property._id), lead_source: 'site-visit' });
     } catch (err) {
       setState({ status: 'error', msg: errorMessage(err) });
     }

@@ -30,3 +30,6 @@ export function propertyPath(p) {
   const slug = p?.slug || p?._id || p?.id;
   return p?.placeSlug && p?.slug ? `/property-in-${p.placeSlug}/${p.slug}` : `/property/${slug}`;
 }
+
+/** Locality guide address: /locality/noida/sector-62 (never "Sector%2062"). */
+export const localityPath = (city, locality) => `/locality/${slugify(city)}/${slugify(locality)}`;

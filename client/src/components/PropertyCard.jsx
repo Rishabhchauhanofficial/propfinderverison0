@@ -29,6 +29,7 @@ export default function PropertyCard({ property, compact = false }) {
         <span className="prop-card__tags">
           <span className={`prop-card__tag ${isRent ? 'tag--rent' : 'tag--sale'}`}>{isRent ? 'For Rent' : 'For Sale'}</span>
           {property.constructionStatus === 'under-construction' && <span className="prop-card__tag tag--new">New project</span>}
+          {property.hasVirtualTour && <span className="prop-card__tag tag--tour">360° Tour</span>}
           {property.isDemo && <DemoBadge small />}
         </span>
         {images.length > 1 && <span className="prop-card__count" aria-hidden="true">📷 {images.length}</span>}
@@ -79,7 +80,7 @@ export default function PropertyCard({ property, compact = false }) {
 
         {!compact && (
           <div className="prop-card__badges">
-            {property.listingVerified && <span className="badge badge--good badge--sm">Checked by PropFinder</span>}
+            {property.listingVerified && <span className="badge badge--good badge--sm">Checked by nookdoor</span>}
             {property.rera?.status === 'verified' || property.rera?.status === 'mismatch' ? <ReraBadge status={property.rera.status} small /> : null}
           </div>
         )}

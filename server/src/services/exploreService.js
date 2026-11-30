@@ -3,8 +3,8 @@
  * from the visitor's approximate location (geoIpService). Nothing here is a fixed list; a new
  * listing in Agra puts Agra in the footer within CACHE_MS.
  *
- *   cities      up to 20 cities/towns with listings, nearest first ("Property for sale in Kanpur")
- *   localities  up to 20 localities near the visitor, busiest first
+ *   cities      up to 5 cities/towns with listings, nearest first ("Property for sale in Kanpur" → /property-for-sale-in-kanpur)
+ *   localities  up to 5 localities near the visitor, busiest first
  *   projects    newest projects near the visitor
  *   fresh       newest listings near the visitor
  */
@@ -13,9 +13,11 @@ import Location from '../models/Location.js';
 import { Project } from '../models/index.js';
 import { haversineKm } from '../utils/geo.js';
 import { propertyPath } from '../utils/slug.js';
+import { landingPath } from './seo/landing.js';
 
 const CACHE_MS = Number(process.env.EXPLORE_CACHE_MS ?? 5 * 60 * 1000);
 const NEAR_KM = 75; // "near you" for localities, projects and fresh listings
+const PER_COLUMN = 5; // links in each footer column
 const CITY_TYPES = new Set(['city', 'town']);
 
 let placeCache = { until: 0, value: null };
@@ -81,7 +83,8 @@ export const clearExploreCache = () => {
 };
 
 const km = (a, b) => (a && b ? Math.round(haversineKm(a, b)) : null);
-const placePath = (p) => (p.sale >= p.rent || !p.rent ? `/buy/${p.slug}` : `/rent/${p.slug}`);
+// The place's own page: /property-for-sale-in-<place> (or for rent when that is all it has).
+const placePath = (p) => landingPath({ place: p.slug, listingType: p.sale >= p.rent || !p.rent ? 'sale' : 'rent' });
 
 /** Footer/home links for a visitor at `here` ({lat,lng}) or, without a location, India-wide. */
 export async function exploreLinks(here) {
@@ -89,14 +92,14 @@ export async function exploreLinks(here) {
   const withKm = (p) => ({ ...p, km: km(here, p.point) });
 
   const byDistanceThenCount = (a, b) => (here ? (a.km ?? 1e9) - (b.km ?? 1e9) : 0) || b.count - a.count;
-  const cities = places.filter((p) => p.cityLike).map(withKm).sort(byDistanceThenCount).slice(0, 20);
+  const cities = places.filter((p) => p.cityLike).map(withKm).sort(byDistanceThenCount).slice(0, PER_COLUMN);
   const nearest = cities[0] || null;
 
   // Localities near the visitor, busiest first; topped up with the nearest ones elsewhere.
   const locs = places.filter((p) => p.type === 'locality').map(withKm);
   const close = locs.filter((p) => !here || (p.km ?? 1e9) <= NEAR_KM).sort((a, b) => b.count - a.count);
   const rest = locs.filter((p) => !close.includes(p)).sort(byDistanceThenCount);
-  const localities = [...close, ...rest].slice(0, 20);
+  const localities = [...close, ...rest].slice(0, PER_COLUMN);
 
   const geoNear = here ? { geo: { $geoWithin: { $centerSphere: [[here.lng, here.lat], NEAR_KM / 6378.1] } } } : {};
   const topUp = async (Model, filter, select, limit) => {
@@ -106,8 +109,8 @@ export async function exploreLinks(here) {
     return [...nearDocs, ...more];
   };
   const [projects, fresh] = await Promise.all([
-    topUp(Project, { status: { $ne: 'completed' } }, 'name slug city locality', 8),
-    topUp(Property, { status: 'active' }, 'title slug placeSlug city locality price listingType', 8),
+    topUp(Project, { status: { $ne: 'completed' } }, 'name slug city locality', PER_COLUMN),
+    topUp(Property, { status: 'active' }, 'title slug placeSlug city locality price listingType', PER_COLUMN),
   ]);
 
   const link = (p, label) => ({ name: p.name, label, path: placePath(p), count: p.count, km: p.km });

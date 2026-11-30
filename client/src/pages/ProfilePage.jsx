@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { changePassword, errorMessage, myActivity, setActivitySharing, updateProfile } from '../api/client.js';
+import { changePassword, endSession, errorMessage, listSessions, myActivity, setActivitySharing, updateProfile } from '../api/client.js';
 import ActivityView from '../components/ActivityView.jsx';
 import { useAsync } from '../hooks/useUi.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -47,6 +48,67 @@ function ActivitySharing() {
   );
 }
 
+const METHOD_LABEL = { password: 'Password', register: 'Sign-up', reset: 'Reset link', google: 'Google', 'email-otp': 'Email code', 'phone-otp': 'Mobile OTP' };
+const when = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+
+/** Where this account is signed in, with logout per device and everywhere. */
+function Devices() {
+  const { logout, logoutEverywhere } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [rows, setRows] = useState(null);
+  const load = () => listSessions().then((d) => setRows(d.sessions || [])).catch(() => setRows([]));
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function end(row) {
+    if (row.current) {
+      await logout();
+      navigate('/', { replace: true });
+      return;
+    }
+    try {
+      await endSession(row.id);
+      toast.show(`Signed out of ${row.device}.`, 'success');
+      load();
+    } catch (err) {
+      toast.show(errorMessage(err), 'error');
+    }
+  }
+
+  async function everywhere() {
+    if (!window.confirm('Sign out of nookdoor on every device, including this one?')) return;
+    await logoutEverywhere().catch(() => {});
+    navigate('/login', { replace: true });
+  }
+
+  return (
+    <section className="card card--pad" style={{ marginTop: 16 }} aria-labelledby="devices-title">
+      <h2 id="devices-title" className="panel__title">Where you're signed in</h2>
+      {!rows && <p className="muted small">Loading…</p>}
+      {rows && (
+        <ul className="device-list">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <span>
+                <strong>{r.device}</strong>
+                {r.current && <span className="tag-current">This device</span>}
+                <br />
+                <span className="small muted">{METHOD_LABEL[r.method] || r.method} · signed in {when(r.signedInAt)} · last active {when(r.lastSeenAt)}</span>
+              </span>
+              <button type="button" className="btn btn--outline btn--sm" onClick={() => end(r)}>{r.current ? 'Log out' : 'Sign out'}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p style={{ marginTop: 12 }}>
+        <button type="button" className="btn btn--outline" onClick={everywhere}>Log out of all devices</button>
+      </p>
+    </section>
+  );
+}
+
 export default function ProfilePage() {
   const { user, updateUser } = useAuth();
   const toast = useToast();
@@ -71,8 +133,13 @@ export default function ProfilePage() {
 
   return (
     <div className="container page-narrow section">
-      <Helmet><title>Profile & settings | PropFinder</title><meta name="robots" content="noindex" /></Helmet>
-      <header className="page-head"><h1>Profile & settings</h1><p className="muted">{user.email.endsWith('.local') ? 'Signed in with mobile OTP' : user.email}</p></header>
+      <Helmet><title>Profile & settings | nookdoor</title><meta name="robots" content="noindex" /></Helmet>
+      <header className="page-head"><h1>Profile & settings</h1><p className="muted">{user.hasRealEmail === false || user.email.endsWith('.local') ? `Mobile ${user.phone || ''}` : user.email}</p>
+        <ul className="login-methods" aria-label="Sign-in methods">
+          <li className={user.passwordSet ? 'on' : ''}>Password {user.passwordSet ? '✓' : '(not set)'}</li>
+          {user.hasRealEmail !== false && <li className={user.emailVerified ? 'on' : ''}>Email {user.emailVerified ? 'verified ✓' : 'not verified'}</li>}
+          {user.phone && <li className={user.phoneVerified ? 'on' : ''}>Mobile {user.phoneVerified ? 'verified ✓' : 'not verified'}</li>}
+        </ul></header>
 
       <form className="card card--pad form-grid" onSubmit={save}>
         <label className="form-field"><span className="form-field__label">Full name</span><input className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
@@ -96,34 +163,38 @@ export default function ProfilePage() {
           {[['leads', 'New leads and enquiries'], ['siteVisits', 'Site-visit requests and updates'], ['savedSearches', 'New matches for saved searches'], ['reviews', 'Replies and reviews']].map(([k, l]) => (
             <label key={k} className="check"><input type="checkbox" checked={prefs[k]} onChange={(e) => setPrefs({ ...prefs, [k]: e.target.checked })} /> {l}</label>
           ))}
-          <span className="hint">Email/SMS delivery is not configured yet; notifications appear under the bell icon.</span>
+          <span className="hint">Notifications appear under the bell icon.</span>
         </fieldset>
         <div className="form-field--full"><button className="btn btn--primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button></div>
       </form>
 
       <ActivitySharing />
 
-      {!user.email.endsWith('.local') && (
+      {user.hasRealEmail !== false && !user.email.endsWith('.local') && (
         <form
           className="card card--pad form-grid"
           style={{ marginTop: 16 }}
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              await changePassword(pw);
+              const r = await changePassword(pw);
               setPw({ currentPassword: '', newPassword: '' });
-              toast.show('Password changed.', 'success');
+              if (r?.user) updateUser(r);
+              toast.show(r?.endedSessions ? `Password saved. Signed out of ${r.endedSessions} other device(s).` : 'Password saved.', 'success');
             } catch (err) {
               toast.show(errorMessage(err), 'error');
             }
           }}
         >
-          <h2 className="form-field--full panel__title">Change password</h2>
-          <label className="form-field"><span className="form-field__label">Current password</span><input className="input" type="password" autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} /></label>
+          <h2 className="form-field--full panel__title">{user.passwordSet ? 'Change password' : 'Set a password'}</h2>
+          {!user.passwordSet && <p className="form-field--full small muted">You sign in with Google or a one-time code. Add a password to also sign in with your email and password.</p>}
+          {user.passwordSet && <label className="form-field"><span className="form-field__label">Current password</span><input className="input" type="password" autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} /></label>}
           <label className="form-field"><span className="form-field__label">New password</span><input className="input" type="password" autoComplete="new-password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} /></label>
-          <div className="form-field--full"><button className="btn btn--outline" type="submit">Update password</button></div>
+          <div className="form-field--full"><button className="btn btn--outline" type="submit">{user.passwordSet ? 'Update password' : 'Set password'}</button><span className="hint"> Other devices are signed out when the password changes.</span></div>
         </form>
       )}
+
+      <Devices />
     </div>
   );
 }

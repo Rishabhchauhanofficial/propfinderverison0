@@ -75,7 +75,7 @@ function ReviewForm({ targetType, targetId, existing, onSaved, onCancel }) {
         <select className="select" value={relationship} onChange={(e) => setRelationship(e.target.value)}>
           {RELATIONSHIPS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <span className="hint">Shown as self-declared unless PropFinder verifies it.</span>
+        <span className="hint">Shown as self-declared unless nookdoor verifies it.</span>
       </label>
       <label className="form-field">
         <span className="form-field__label">Title (optional)</span>

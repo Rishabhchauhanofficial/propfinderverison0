@@ -84,14 +84,14 @@ export default function ReraPanel({ propertyId, isOwner }) {
         <p className="small">
           Check it yourself:{' '}
           <a href={r.officialUrl} target="_blank" rel="noopener noreferrer">{r.authority?.state ? `${r.authority.state} RERA portal` : 'official RERA portal'} ↗</a>
-          {!r.automatedCheckAvailable && ' (no automated official feed is available for this state, so PropFinder verifies manually).'}
+          {!r.automatedCheckAvailable && ' (no automated official feed is available for this state, so nookdoor verifies manually).'}
         </p>
       )}
 
       {isOwner && r.registrationNumber && (
         <div className="owner-tools">
           <strong className="small">Lister tools</strong>
-          <p className="small muted">Upload the RERA registration certificate (PDF or image) to speed up verification. Documents are private to you and PropFinder reviewers.</p>
+          <p className="small muted">Upload the RERA registration certificate (PDF or image) to speed up verification. Documents are private to you and nookdoor reviewers.</p>
           <input ref={fileRef} type="file" accept="application/pdf,image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
           <button type="button" className="btn btn--outline btn--sm" disabled={upload.busy} onClick={() => fileRef.current?.click()}>
             {upload.busy ? 'Uploading…' : 'Upload evidence'}

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import NavMenus from './NavMenus.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { getNotifications, markNotificationsRead } from '../api/client.js';
 import { formatDate, labelize } from '../utils/format.js';
 import { LISTER_ROLES } from '../utils/constants.js';
+import Logo from './Logo.jsx';
 
 function Notifications() {
   const [open, setOpen] = useState(false);
@@ -85,11 +87,14 @@ export default function Navbar() {
     };
   }, []);
 
-  function handleLogout() {
-    logout();
+  async function handleLogout() {
     setUserOpen(false);
-    navigate('/');
+    await logout();
+    navigate('/', { replace: true });
   }
+
+  // Buy / Rent stay lit on their category and location pages too (/villas-for-rent, /flats-for-sale-in-noida, /buy/noida).
+  const deal = /^\/rent(\/|$)|^\/[a-z0-9-]+-for-rent(-in-[a-z0-9-]+)?$/.test(location.pathname) ? 'rent' : /^\/buy(\/|$)|^\/[a-z0-9-]+-for-sale(-in-[a-z0-9-]+)?$/.test(location.pathname) ? 'buy' : '';
 
   const initial = (user?.name || '?').trim().charAt(0).toUpperCase();
   const isLister = user && LISTER_ROLES.includes(user.role);
@@ -98,21 +103,13 @@ export default function Navbar() {
     <header className={`navbar${scrolled ? ' is-scrolled' : ''}`}>
       <a href="#main" className="skip-link">Skip to content</a>
       <div className="container navbar__inner">
-        <Link to="/" className="brand" aria-label="PropFinder home">
-          <span className="brand__mark" aria-hidden="true">PF</span>
-          <span className="brand__name">PropFinder</span>
+        <Link to="/" className="brand" aria-label="nookdoor home">
+          <Logo size={46} />
         </Link>
 
-        <nav className={`navbar__links${menuOpen ? ' is-open' : ''}`} aria-label="Primary">
-          <NavLink to="/buy">Buy</NavLink>
-          <NavLink to="/rent">Rent</NavLink>
-          <NavLink to="/commercial">Commercial</NavLink>
-          <NavLink to="/projects">New projects</NavLink>
-          <NavLink to="/assistant">AI Assistant</NavLink>
-          <NavLink to="/compare" className="hide-lg">Compare</NavLink>
-          <NavLink to="/saved" className="hide-lg">Saved</NavLink>
-          {user && <NavLink to="/dashboard" className="hide-lg">Dashboard</NavLink>}
-          {user?.role === 'admin' && <NavLink to="/admin" className="hide-lg">Admin</NavLink>}
+        <nav className={`navbar__links navbar__links--menus${menuOpen ? ' is-open' : ''}`} aria-label="Primary">
+          <NavMenus active={deal} />
+          <Link to="/post" className="navbar__drawer-only">Post property <span className="navbar__free">FREE</span></Link>
         </nav>
 
         <div className="navbar__actions">

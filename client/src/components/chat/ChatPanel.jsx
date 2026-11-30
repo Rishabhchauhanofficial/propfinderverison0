@@ -1,35 +1,80 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { chatHistory, clearChat, errorMessage, requestVisit, streamChat } from '../../api/client.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useShortlist } from '../../context/ShortlistContext.jsx';
+import { pageKindOf, useChat } from '../../context/ChatContext.jsx';
 import { formatINR, propertyPath } from '../../utils/format.js';
+import { SHOW_DEMO_LABELS } from '../ui.jsx';
 
 const SESSION_KEY = 'pf_chat_session';
-const STARTERS = [
-  'Find a 3 BHK flat in Gurgaon under ₹4 crore',
-  'What should I verify before paying a booking amount?',
-  '2 BHK for rent in Whitefield under 45k',
-  'Help me list my property',
-];
+const CACHE_PREFIX = 'nd_chat_cache_';
+const CACHE_TURNS = 30;
+const STARTERS = {
+  default: ['Find a 3 BHK flat in Gurgaon under ₹4 crore', 'Should I buy commercial or residential property?', 'EMI for ₹50 lakh at 8.5% for 20 years', 'How do I add a 360° tour to my listing?'],
+  property: ['What is the EMI for this property?', 'Is the RERA registration verified?', 'Are there good schools within 3 km?', 'Is this priced higher than similar listings?', 'Arrange a site visit'],
+  search: ['Which of these is the best value?', 'Show only ready-to-move homes', 'Should I buy commercial or residential here?', 'What should I verify before paying a booking amount?'],
+  'tour-editor': ['How do I take a good panorama?', 'How do I place arrows between rooms?', 'Why was my photo refused?'],
+  post: ['What photos should I add?', 'Do I need a RERA number?', 'How do I add a 360° tour?'],
+  dashboard: ['Show my leads', 'Show my listings', 'How do I add a 360° tour?', 'How do I pause a listing?'],
+  tools: ['How much loan can I get with ₹1 lakh salary?', 'EMI for ₹50 lakh at 8.5% for 20 years', 'What documents do banks need for a home loan?'],
+  project: ['What should I check before booking in a new project?', 'Explain RERA registration', 'EMI for ₹80 lakh at 8.5% for 20 years'],
+};
 
+const COOKIE = 'nd_chat_sid';
+const VALID_ID = /^[a-zA-Z0-9_-]{8,64}$/;
+const readCookie = () => document.cookie.split('; ').find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) || '';
+
+/** Conversation id, kept in localStorage and a first-party cookie so a reload or new tab continues the same chat. */
 function sessionId() {
+  let id = '';
   try {
-    let id = window.localStorage.getItem(SESSION_KEY);
-    if (!id) {
-      id = `s${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
-      window.localStorage.setItem(SESSION_KEY, id);
-    }
-    return id;
+    id = window.localStorage.getItem(SESSION_KEY) || '';
   } catch {
-    return `s${Date.now().toString(36)}tmp`;
+    /* storage blocked */
+  }
+  if (!VALID_ID.test(id)) id = readCookie();
+  if (!VALID_ID.test(id)) id = `s${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+  try {
+    window.localStorage.setItem(SESSION_KEY, id);
+  } catch {
+    /* storage blocked */
+  }
+  document.cookie = `${COOKIE}=${id}; path=/; max-age=${60 * 60 * 24 * 30}; samesite=lax`;
+  return id;
+}
+
+// Messages cached in the browser so the chat is back instantly after a reload, buttons included.
+function readCache(sid) {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(CACHE_PREFIX + sid) || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+function writeCache(sid, messages) {
+  try {
+    const keep = messages.filter((m) => m.content && !m.error).slice(-CACHE_TURNS).map((m) => ({ ...m, last: undefined }));
+    window.localStorage.setItem(CACHE_PREFIX + sid, JSON.stringify(keep));
+  } catch {
+    /* storage full or blocked */
   }
 }
 
-/* Minimal, safe markdown: **bold**, _italic_, "- " bullets, line breaks. No HTML is ever injected. */
+/*
+ * Minimal, safe markdown: **bold**, _italic_, "- " bullets, line breaks and links to nookdoor pages
+ * ([label](/path)). Links elsewhere show as plain text and bare web addresses are dropped.
+ * No HTML is ever injected.
+ */
 function inline(text) {
-  const parts = String(text).split(/(\*\*[^*]+\*\*|_[^_]+_)/g);
+  const parts = String(text)
+    .replace(/\[([^\]]+)\]\((?!\/(?!\/))[^)]*\)/g, '$1')
+    .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, '')
+    .split(/(\[[^\]]+\]\(\/[^)\s]*\)|\*\*[^*]+\*\*|_[^_]+_)/g);
   return parts.map((p, i) => {
+    const link = p.match(/^\[([^\]]+)\]\((\/[^)\s]*)\)$/);
+    if (link) return <Link key={i} to={link[2]}>{link[1]}</Link>;
     if (/^\*\*[^*]+\*\*$/.test(p)) return <strong key={i}>{p.slice(2, -2)}</strong>;
     if (/^_[^_]+_$/.test(p)) return <em key={i}>{p.slice(1, -1)}</em>;
     return <Fragment key={i}>{p}</Fragment>;
@@ -65,7 +110,7 @@ function PropertyMini({ c }) {
         <span className="chat-card__title">{c.title}</span>
         <span className="tiny muted">
           {c.locality}, {c.city}
-          {c.isDemo ? ' · Demo' : ''}
+          {SHOW_DEMO_LABELS && c.isDemo ? ' · Demo' : ''}
         </span>
       </span>
     </Link>
@@ -140,13 +185,12 @@ function Message({ m, onSuggest }) {
             {m.citations.map((c, i) => (
               <li key={i}>
                 <span className="tiny chat-src-type">{c.type === 'kb' ? 'Guide' : c.type}</span>{' '}
-                {c.href ? c.href.startsWith('http') ? <a href={c.href} target="_blank" rel="noopener noreferrer">{c.label}</a> : <Link to={c.href}>{c.label}</Link> : c.label}
+                {c.href?.startsWith('/') ? <Link to={c.href}>{c.label}</Link> : c.label}
               </li>
             ))}
           </ul>
         </details>
       )}
-      {m.source && m.source !== 'llm' && m.content && <span className="tiny muted chat-mode">Rule-based answer from PropFinder data</span>}
       {m.suggestions?.length > 0 && m.last && (
         <div className="chat-suggest">
           {m.suggestions.map((s) => (
@@ -166,20 +210,42 @@ function Message({ m, onSuggest }) {
 export default function ChatPanel({ contextProperty, initialMessage, onInitialConsumed, variant = 'widget' }) {
   const { user } = useAuth();
   const { compare } = useShortlist();
-  const [messages, setMessages] = useState([]);
+  const { pageContext } = useChat();
+  const { pathname } = useLocation();
+  const sid = useRef(sessionId());
+  const [messages, setMessages] = useState(() => readCache(sid.current));
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadedHistory, setLoadedHistory] = useState(false);
   const scroller = useRef(null);
   const abortRef = useRef(null);
-  const sid = useRef(sessionId());
+
+  // The screen the user is on: what a page reported (search results), else the open property, else the path.
+  const page =
+    pageContext?.path === pathname
+      ? pageContext
+      : contextProperty
+        ? { kind: 'property', title: contextProperty.title }
+        : { kind: pageKindOf(pathname), title: document.title };
+
+  // After logout the conversation is forgotten on this device: start a fresh one.
+  const signedIn = useRef(Boolean(user));
+  useEffect(() => {
+    if (signedIn.current && !user) {
+      sid.current = sessionId();
+      setMessages([]);
+    }
+    signedIn.current = Boolean(user);
+  }, [user]);
 
   useEffect(() => {
     let cancelled = false;
     chatHistory(sid.current)
       .then((d) => {
         if (cancelled) return;
-        setMessages((d.messages || []).slice(-20).map((m) => ({ role: m.role, content: m.content, cards: m.cards, citations: m.citations, source: m.source })));
+        const server = (d.messages || []).slice(-CACHE_TURNS).map((m) => ({ role: m.role, content: m.content, cards: m.cards, citations: m.citations, source: m.source }));
+        // The browser copy keeps buttons and suggestions; the server's wins only when it has more.
+        setMessages((cached) => (server.length > cached.length ? server : cached));
       })
       .catch(() => {})
       .finally(() => !cancelled && setLoadedHistory(true));
@@ -192,7 +258,8 @@ export default function ChatPanel({ contextProperty, initialMessage, onInitialCo
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages]);
+    if (!busy) writeCache(sid.current, messages);
+  }, [messages, busy]);
 
   const send = useCallback(
     (text) => {
@@ -207,8 +274,16 @@ export default function ChatPanel({ contextProperty, initialMessage, onInitialCo
           next[next.length - 1] = fn(next[next.length - 1]);
           return next;
         });
+      const history = messages.filter((m) => m.content && !m.error).slice(-8).map((m) => ({ role: m.role, content: m.content }));
       abortRef.current = streamChat(
-        { message, sessionId: sid.current, propertyId: contextProperty?.id, compareIds: compare.map((c) => c.id) },
+        {
+          message,
+          sessionId: sid.current,
+          propertyId: contextProperty?.id,
+          compareIds: compare.map((c) => c.id),
+          page: { kind: page.kind, title: page.title, filters: page.filters, itemIds: page.itemIds },
+          history,
+        },
         {
           onMeta: (meta) => patchLast((m) => ({ ...m, cards: meta.cards, actions: meta.actions, citations: meta.citations, suggestions: meta.suggestions })),
           onDelta: (t, { replace } = {}) => patchLast((m) => ({ ...m, content: replace ? t : m.content + t })),
@@ -223,7 +298,7 @@ export default function ChatPanel({ contextProperty, initialMessage, onInitialCo
         }
       );
     },
-    [busy, contextProperty, compare]
+    [busy, contextProperty, compare, messages, page.kind, page.title, page.filters, page.itemIds]
   );
 
   useEffect(() => {
@@ -237,6 +312,7 @@ export default function ChatPanel({ contextProperty, initialMessage, onInitialCo
   async function reset() {
     abortRef.current?.();
     await clearChat(sid.current).catch(() => {});
+    writeCache(sid.current, []);
     setMessages([]);
     setBusy(false);
   }
@@ -252,14 +328,11 @@ export default function ChatPanel({ contextProperty, initialMessage, onInitialCo
         {messages.length === 0 && (
           <div className="chat__welcome">
             <p>
-              <strong>Hi! I’m the PropFinder assistant.</strong> I search real listings on this site, explain RERA status and nearby facilities for a property, compare homes and help you list yours.
+              <strong>Hi{user?.name ? ` ${user.name.split(' ')[0]}` : ''}! I’m the nookdoor assistant.</strong> Ask me anything about buying, renting or selling property: I find listings on nookdoor, work out EMIs and loan eligibility, compare homes, explain RERA and walk you through posting a property or adding a 360° tour.
             </p>
-            <p className="small muted">I only answer from PropFinder data and say so when something isn’t known. I’m not a lawyer or financial adviser.</p>
+            <p className="small muted">Listing details come from nookdoor; general answers are guidance, not legal or financial advice.</p>
             <div className="chat-suggest">
-              {(contextProperty
-                ? ['Is the RERA registration verified?', 'Are there good schools within 3 km?', 'Is this priced higher than similar listings?', 'Arrange a site visit']
-                : STARTERS
-              ).map((s) => (
+              {(STARTERS[page.kind] || STARTERS.default).map((s) => (
                 <button key={s} type="button" className="chip" onClick={() => send(s)}>
                   {s}
                 </button>
@@ -282,7 +355,7 @@ export default function ChatPanel({ contextProperty, initialMessage, onInitialCo
         <input
           id={`chat-input-${variant}`}
           className="input"
-          placeholder={contextProperty ? 'Ask about this property…' : 'Ask about properties, RERA, prices…'}
+          placeholder={page.kind === 'property' ? 'Ask about this property…' : 'Ask about property, EMI, listings…'}
           value={input}
           maxLength={1500}
           onChange={(e) => setInput(e.target.value)}

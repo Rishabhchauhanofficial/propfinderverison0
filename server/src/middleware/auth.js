@@ -1,5 +1,6 @@
 import { verifyToken } from '../utils/token.js';
 import User from '../models/User.js';
+import { activeSession } from '../services/sessionService.js';
 
 function readToken(req) {
   const header = req.headers.authorization || '';
@@ -12,6 +13,9 @@ async function attachUser(req, token) {
   const user = await User.findById(payload.sub).select('name email role status phone company activitySharing');
   if (!user) throw Object.assign(new Error('User not found'), { status: 401 });
   if (user.status === 'suspended') throw Object.assign(new Error('This account is suspended.'), { status: 403 });
+  // The token must belong to a session that is still open (logout ends it on the server).
+  if (!(await activeSession(payload))) throw Object.assign(new Error('Session ended'), { status: 401 });
+  req.sessionId = payload.sid;
   req.userId = String(user._id);
   req.user = user;
   // Legacy 'user' role behaves as 'buyer' everywhere else, but keeps listing rights.

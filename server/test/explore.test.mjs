@@ -23,10 +23,10 @@ test('explore: places with listings, nearest to the visitor first', async () => 
   assert.equal(fromDelhi.data.here.approximate, true);
   assert.equal(fromDelhi.data.near.name, 'Delhi');
   assert.equal(fromDelhi.data.cities[0].label, 'Property for sale in Delhi');
-  assert.equal(fromDelhi.data.cities[0].path, '/buy/delhi');
-  assert.ok(fromDelhi.data.cities.length <= 20);
+  assert.equal(fromDelhi.data.cities[0].path, '/property-for-sale-in-delhi');
+  assert.ok(fromDelhi.data.cities.length <= 5);
   assert.ok(!fromDelhi.data.cities.some((c) => c.name === 'Kanpur'), 'no listings in Kanpur yet, so it is not offered');
-  assert.ok(fromDelhi.data.localities.length > 0 && fromDelhi.data.localities.length <= 20);
+  assert.ok(fromDelhi.data.localities.length > 0 && fromDelhi.data.localities.length <= 5);
   assert.ok(fromDelhi.data.fresh.every((f) => f.path.startsWith('/property-in-')));
 
   // A visitor in Kanpur, with nothing listed there, still gets the nearest places that have listings.
@@ -42,7 +42,7 @@ test('explore: places with listings, nearest to the visitor first', async () => 
   assert.equal(created.status, 201);
   const kanpur = await explore(KANPUR);
   assert.equal(kanpur.data.near.name, 'Kanpur');
-  assert.equal(kanpur.data.cities[0].path, '/buy/kanpur');
+  assert.equal(kanpur.data.cities[0].path, '/property-for-sale-in-kanpur');
   assert.ok(kanpur.data.fresh.some((f) => f.name === 'Kanpur house'));
 
   // From Agra (nothing listed), Kanpur now appears, ahead of far-away cities.

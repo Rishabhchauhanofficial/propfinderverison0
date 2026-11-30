@@ -35,7 +35,7 @@ export const CARD_PROJECTION = {
   bedrooms: 1, bathrooms: 1, furnishing: 1, city: 1, locality: 1, pinCode: 1, location: 1, amenities: 1,
   images: 1, owner: 1, postedByRole: 1, createdAt: 1, updatedAt: 1, constructionStatus: 1, possessionDate: 1,
   developerName: 1, project: 1, rera: 1, listingVerified: 1, isDemo: 1, views: 1, ageYears: 1, nearbySummary: 1,
-  floor: 1, totalFloors: 1, maintenanceMonthly: 1, placeSlug: 1,
+  floor: 1, totalFloors: 1, maintenanceMonthly: 1, placeSlug: 1, hasVirtualTour: 1,
 };
 
 export function parseNear(near) {
@@ -103,7 +103,7 @@ export function buildFilter(q = {}, { scope = null } = {}) {
 
   // Bedrooms: "3" = 3 or more (legacy behaviour), "2,3" = exactly 2 or 3.
   const beds = list(q.bedrooms).map(Number).filter(Number.isFinite);
-  if (beds.length === 1) filter.bedrooms = { $gte: beds[0] };
+  if (beds.length === 1) filter.bedrooms = str(q.bedroomsExact) === '1' ? beds[0] : { $gte: beds[0] }; // exact on "3 BHK" pages
   else if (beds.length > 1) filter.bedrooms = { $in: beds };
 
   const baths = toNum(q.bathrooms);

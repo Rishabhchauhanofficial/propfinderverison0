@@ -153,7 +153,13 @@ test('property URLs carry state and city from the tree: /property-in-uttar-prade
   const delhi = (await t.api('/api/properties?city=Delhi&limit=1')).data.items[0];
   assert.match(delhi.path, /^\/property-in-delhi\//); // Delhi is both state and city: not repeated
 
-  const sitemap = await (await t.api('/sitemap.xml', { raw: true })).text();
+  // Seeded listings are demo listings, which the sitemap leaves out unless the staging setting is on.
+  const { updateSettings } = await import('../src/services/seo/settings.js');
+  const { clearSitemapCache } = await import('../src/routes/seo.js');
+  await updateSettings({ countDemoListings: true });
+  clearSitemapCache();
+  const sitemap = await (await t.api('/sitemaps/properties-1.xml', { raw: true })).text();
+  await updateSettings({ countDemoListings: false });
   assert.ok(sitemap.includes(`/property-in-uttar-pradesh-noida/${noida.slug}</loc>`));
   assert.ok(!/\/property\/[^<]+<\/loc>/.test(sitemap));
 

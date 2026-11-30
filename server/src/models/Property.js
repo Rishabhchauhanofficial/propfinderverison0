@@ -116,6 +116,8 @@ const propertySchema = new mongoose.Schema(
     nearbySummary: { type: mongoose.Schema.Types.Mixed, default: null },
 
     isDemo: { type: Boolean, default: false, index: true },
+    // A published 360° tour exists (kept in sync by the tour controller), so cards need no join.
+    hasVirtualTour: { type: Boolean, default: false, index: true },
     views: { type: Number, default: 0 },
     leadsCount: { type: Number, default: 0 },
     favoritesCount: { type: Number, default: 0 },

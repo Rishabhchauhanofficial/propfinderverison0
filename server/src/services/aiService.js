@@ -99,7 +99,7 @@ function heuristicMarketing(input) {
   const metaDescription = truncate(
     `${headline} ${action.toLowerCase()} in ${where} at ${price}` +
       `${area ? `, ${area}` : ''}${p.furnishing ? `, ${p.furnishing}` : ''}. ` +
-      'See photos, amenities and price insights on PropFinder.',
+      'See photos, amenities and price insights on nookdoor.',
     160
   );
 
@@ -125,7 +125,7 @@ function heuristicMarketing(input) {
     Array.isArray(p.amenities) && p.amenities.length
       ? `Highlights: ${p.amenities.slice(0, 3).join(', ')}`
       : null,
-    'View details on PropFinder.',
+    'View details on nookdoor.',
     `${hashtag(p.city)} ${hashtag(p.locality)} #RealEstate ${isRent ? '#Rent' : '#Sale'}`,
   ]
     .filter(Boolean)

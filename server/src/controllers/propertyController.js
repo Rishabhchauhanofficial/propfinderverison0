@@ -12,6 +12,11 @@ import { assignLocation } from '../services/locationService.js';
 import { gateMedia, validateMedia } from '../services/mediaService.js';
 import { containsPhone } from '../services/phoneScan.js';
 import { record, searchMeta } from '../services/activityService.js';
+import { onListingRemoved, onListingSaved } from '../services/seo/automation.js';
+import { publicSeo } from '../services/seo/render.js';
+import { SeoMeta } from '../models/seo.js';
+import { deleteTourOf } from './tourController.js';
+import { propertyPath } from '../utils/slug.js';
 
 const OWNER_FIELDS = 'name role company';
 
@@ -56,7 +61,7 @@ async function checkMedia(property, data, req) {
 function validateListing(p) {
   if (!p.title || p.title.length < 5) return 'Title should be at least 5 characters.';
   if (containsPhone(`${p.title} ${p.description || ''}`)) {
-    return 'Please remove phone numbers from the title and description. Buyers contact you through PropFinder, and every enquiry reaches you as a lead.';
+    return 'Please remove phone numbers from the title and description. Buyers contact you through nookdoor, and every enquiry reaches you as a lead.';
   }
   if (!(p.price > 0)) return 'Enter a valid price in rupees.';
   if (!(p.areaSqft > 0)) return 'Enter the area in sq ft.';
@@ -234,6 +239,8 @@ export const getOne = wrap(async (req, res) => {
   if (!canSeeHidden) delete out.documents;
   out.isFavorite = req.userId ? Boolean(await Favorite.exists({ user: req.userId, property: property._id })) : false;
   if (property.possibleDuplicateOf && !canSeeHidden) delete out.possibleDuplicateOf;
+  // Published SEO (title, meta, alt text, FAQ, JSON-LD) for the page head.
+  out.seo = publicSeo(await SeoMeta.findOne({ key: `property:${property._id}` }).lean());
 
   res.json({ property: out, related: related.map(toCard) });
 });
@@ -266,6 +273,7 @@ export const create = wrap(async (req, res) => {
   if (property.isModified()) await property.save();
   await property.populate('owner', OWNER_FIELDS);
   clearExploreCache(); // a new place shows up in the footer links straight away
+  await onListingSaved(property, { reason: 'listing created' });
   await audit(req, 'property.create', 'property', property._id, { status, duplicateOf: dup?._id });
   res.status(201).json({
     ...serialize(property),
@@ -283,6 +291,7 @@ async function findManageable(req) {
 
 export const update = wrap(async (req, res) => {
   const property = await findManageable(req);
+  const oldPath = propertyPath(property);
   const data = pickWritable(req.body);
   await checkMedia(property, data, req); // sets the checked images/videos/brochures
   for (const k of ['images', 'videos', 'brochures']) delete data[k];
@@ -301,6 +310,7 @@ export const update = wrap(async (req, res) => {
   await property.save();
   await property.populate('owner', OWNER_FIELDS);
   clearExploreCache();
+  await onListingSaved(property, { oldPath, reason: 'listing updated' });
   await audit(req, 'property.update', 'property', property._id, { by: req.role });
   res.json(serialize(property));
 });
@@ -315,6 +325,7 @@ export const setStatus = wrap(async (req, res) => {
   }
   property.status = status;
   await property.save();
+  await onListingSaved(property, { reason: `status ${status}` });
   await audit(req, 'property.status', 'property', property._id, { status });
   res.json({ id: property.id, status: property.status });
 });
@@ -322,7 +333,8 @@ export const setStatus = wrap(async (req, res) => {
 export const remove = wrap(async (req, res) => {
   const property = await findManageable(req);
   await property.deleteOne();
-  await Promise.all([ReraRecord.deleteMany({ property: property._id }), Favorite.deleteMany({ property: property._id })]);
+  await Promise.all([ReraRecord.deleteMany({ property: property._id }), Favorite.deleteMany({ property: property._id }), deleteTourOf(property._id)]);
+  await onListingRemoved(property);
   await audit(req, 'property.delete', 'property', property._id, { title: property.title });
   res.json({ ok: true });
 });

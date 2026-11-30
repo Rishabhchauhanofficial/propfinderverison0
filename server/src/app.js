@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
@@ -10,7 +13,10 @@ import aiRoutes from './routes/ai.js';
 import seoRoutes from './routes/seo.js';
 import locationRoutes from './routes/locations.js';
 import uploadRoutes from './routes/uploads.js';
+import tourRoutes from './routes/tours.js';
 import apiRoutes from './routes/api.js';
+import seoApiRoutes from './routes/seoApi.js';
+import { renderPage } from './services/seo/render.js';
 import { UPLOADS_DIR } from './controllers/uploadController.js';
 import { apiLimiter } from './middleware/rateLimit.js';
 
@@ -39,15 +45,26 @@ export function createApp() {
 
   app.use('/api', apiLimiter);
   app.use('/api/auth', authRoutes);
+  app.use('/api', tourRoutes); // /api/properties/:id/tour and /api/tours/...
   app.use('/api/properties', propertyRoutes);
   app.use('/api/localities', localityRoutes);
   app.use('/api/locations', locationRoutes);
   app.use('/api/ai', aiRoutes);
   app.use('/api/uploads', uploadRoutes);
+  app.use('/api', seoApiRoutes);
   app.use('/api', apiRoutes);
 
-  // SEO routes served at root for crawlers (sitemap.xml, robots.txt)
+  // SEO routes served at root for crawlers (sitemap.xml, sitemaps/*.xml, robots.txt)
   app.use('/', seoRoutes);
+
+  // The built site (client/dist), when present: static files, then every page route gets
+  // index.html with that page's title, meta tags, canonical, JSON-LD and HTTP status.
+  const dist = process.env.CLIENT_DIST || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
+  if (process.env.SERVE_CLIENT !== 'off' && fs.existsSync(path.join(dist, 'index.html'))) {
+    app.use(express.static(dist, { index: false, maxAge: '1h', setHeaders: (res, file) => /[\\/]assets[\\/]/.test(file) && res.set('Cache-Control', 'public, max-age=31536000, immutable') }));
+    const page = renderPage(path.join(dist, 'index.html'));
+    app.get(/^\/(?!api\/|uploads\/).*/, page);
+  }
 
   // 404
   app.use((req, res) => res.status(404).json({ error: 'Not found' }));

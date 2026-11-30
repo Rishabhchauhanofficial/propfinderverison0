@@ -74,6 +74,7 @@ function Listings() {
               </div>
               <div className="listing-row__actions">
                 <Link to={`/property/${id}/edit`} className="btn btn--outline btn--sm">Edit</Link>
+                <Link to={`/dashboard/properties/${item._id || id}/tour`} className="btn btn--outline btn--sm">360° Tour{item.hasVirtualTour ? ' ✓' : ''}</Link>
                 {item.status !== 'active' && !['sold', 'rented'].includes(item.status) && <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => act(item, 'active')}>Publish</button>}
                 {item.status === 'active' && <button type="button" className="btn btn--outline btn--sm" disabled={busy} onClick={() => act(item, 'paused')}>Pause</button>}
                 {item.status === 'active' && <button type="button" className="btn btn--outline btn--sm" disabled={busy} onClick={() => act(item, item.listingType === 'rent' ? 'rented' : 'sold')}>Mark {item.listingType === 'rent' ? 'rented' : 'sold'}</button>}
@@ -241,7 +242,7 @@ function Analytics() {
           </tbody>
         </table>
       </div>
-      <p className="tiny muted">Views exclude your own visits. Counts are from PropFinder only.</p>
+      <p className="tiny muted">Views exclude your own visits. Counts are from nookdoor only.</p>
     </>
   );
 }
@@ -303,7 +304,7 @@ export default function DashboardPage() {
   if (!isLister) {
     return (
       <div className="container section">
-        <Helmet><title>My activity | PropFinder</title><meta name="robots" content="noindex" /></Helmet>
+        <Helmet><title>My activity | nookdoor</title><meta name="robots" content="noindex" /></Helmet>
         <header className="page-head"><h1>Welcome back, {user?.name}</h1><p className="muted">Your {user?.role} account.</p></header>
         <div className="quick-grid">
           <Link className="quick-card" to="/saved?tab=favorites"><span>♡</span><strong>Shortlist</strong><span className="small muted">Saved properties</span></Link>
@@ -322,7 +323,7 @@ export default function DashboardPage() {
 
   return (
     <div className="container section">
-      <Helmet><title>Dashboard | PropFinder</title><meta name="robots" content="noindex" /></Helmet>
+      <Helmet><title>Dashboard | nookdoor</title><meta name="robots" content="noindex" /></Helmet>
       <header className="page-head page-head--row">
         <div>
           <h1>{user.role === 'builder' ? 'Builder dashboard' : user.role === 'agent' ? 'Agent dashboard' : 'Owner dashboard'}</h1>

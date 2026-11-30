@@ -17,6 +17,8 @@ function sweepStaleMemoryDirs() {
   for (const name of fs.readdirSync(MEMORY_TMP)) {
     const dir = path.join(MEMORY_TMP, name);
     try {
+      // A folder another process has only just created has no lock yet: leave young folders alone.
+      if (Date.now() - fs.statSync(dir).mtimeMs < 2 * 60 * 1000) continue;
       // mongod.lock holds the pid of a running instance; skip folders whose mongod is still alive.
       const lock = path.join(dir, 'mongod.lock');
       const pid = fs.existsSync(lock) ? parseInt(fs.readFileSync(lock, 'utf8'), 10) : NaN;

@@ -5,7 +5,7 @@ export default function NotFoundPage() {
   return (
     <div className="container section not-found">
       <Helmet>
-        <title>Page not found | PropFinder</title>
+        <title>Page not found | nookdoor</title>
         <meta name="robots" content="noindex" />
       </Helmet>
       <p className="not-found__code">404</p>

@@ -6,7 +6,7 @@ import { useAsync } from '../hooks/useUi.js';
 import PropertyCard from '../components/PropertyCard.jsx';
 import Reviews from '../components/Reviews.jsx';
 import MediaPanel from '../components/MediaPanel.jsx';
-import { DemoBadge, EmptyState, ErrorState, GridSkeleton, PanelSkeleton, ReraBadge, Reveal } from '../components/ui.jsx';
+import { DemoBadge, EmptyState, ErrorState, GridSkeleton, PanelSkeleton, ReraBadge, Reveal, SHOW_DEMO_LABELS } from '../components/ui.jsx';
 import { formatDate, formatINR, labelize } from '../utils/format.js';
 
 const STATUS = [['', 'All'], ['pre-launch', 'Pre-launch'], ['under-construction', 'Under construction'], ['ready', 'Ready'], ['completed', 'Completed']];
@@ -25,12 +25,12 @@ export function ProjectsPage() {
   return (
     <div className="container section">
       <Helmet>
-        <title>New residential projects in India | PropFinder</title>
+        <title>New residential projects in India | nookdoor</title>
         <meta name="description" content="New launches and under-construction projects with declared possession dates, configurations and RERA registration status." />
       </Helmet>
       <header className="page-head">
         <h1>New projects</h1>
-        <p className="muted">Possession dates and specifications are as declared by developers. RERA status shows what PropFinder has verified.</p>
+        <p className="muted">Possession dates and specifications are as declared by developers. RERA status shows what nookdoor has verified.</p>
       </header>
       <form className="toolbar" onSubmit={(e) => { e.preventDefault(); set({ q: q.trim() }); }}>
         <input className="input" placeholder="Search project, developer or locality" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -83,14 +83,14 @@ export function ProjectDetailPage() {
   return (
     <div className="container detail-page">
       <Helmet>
-        <title>{`${p.name}, ${p.locality} ${p.city} | PropFinder`}</title>
+        <title>{`${p.name}, ${p.locality} ${p.city} | nookdoor`}</title>
         <meta name="description" content={`${p.name} by ${p.developerName} in ${p.locality}, ${p.city}. Configurations, declared possession date and RERA status.`} />
         {p.isDemo && <meta name="robots" content="noindex" />}
       </Helmet>
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link><span aria-hidden="true">/</span><Link to="/projects">Projects</Link><span aria-hidden="true">/</span><span>{p.name}</span>
       </nav>
-      {p.isDemo && <div className="alert alert--info"><DemoBadge /> Demo project with fictional data, used to illustrate project pages.</div>}
+      {SHOW_DEMO_LABELS && p.isDemo && <div className="alert alert--info"><DemoBadge /> Demo project with fictional data, used to illustrate project pages.</div>}
 
       <div className="project-hero" style={p.images?.[0] ? { backgroundImage: `linear-gradient(180deg, rgba(8,20,44,.1), rgba(8,20,44,.85)), url("${p.images[0]}")` } : undefined}>
         <div>
@@ -139,10 +139,10 @@ export function ProjectDetailPage() {
             <section className="panel">
               <h2 className="panel__title">Developer: {developer.name}</h2>
               {developer.description && <p className="prose">{developer.description}</p>}
-              <p className="tiny muted">Developer information is supplied by the developer and has not been independently verified. PropFinder does not rate builders without credible, attributable evidence.</p>
+              <p className="tiny muted">Developer information is supplied by the developer and has not been independently verified. nookdoor does not rate builders without credible, attributable evidence.</p>
               {developer.otherProjects?.length > 0 && (
                 <>
-                  <h3 className="report__h">Other projects on PropFinder</h3>
+                  <h3 className="report__h">Other projects on nookdoor</h3>
                   <ul className="link-list">{developer.otherProjects.map((o) => <li key={o._id}><Link to={`/projects/${o.slug}`}>{o.name}</Link> <span className="muted small">— {o.locality}, {o.city} · {labelize(o.status)}</span></li>)}</ul>
                 </>
               )}

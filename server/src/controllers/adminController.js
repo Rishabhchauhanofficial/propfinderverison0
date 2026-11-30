@@ -1,3 +1,6 @@
+import { endAllSessions } from '../services/sessionService.js';
+import { mailProvider, mailReady } from '../services/mailer.js';
+import { firebaseReady, googleReady } from '../services/googleAuth.js';
 import mongoose from 'mongoose';
 import Property from '../models/Property.js';
 import User, { ALL_ROLES } from '../models/User.js';
@@ -14,11 +17,13 @@ import {
   SearchEvent,
 } from '../models/index.js';
 import { buildReport } from '../services/analysisService.js';
-import { llmEnabled, llmProvider } from '../services/llmService.js';
+import { llmEnabled, llmProviders } from '../services/llmService.js';
 import { providerName, routingEnabled } from '../services/placesService.js';
 import { notify } from '../services/notificationService.js';
 import { audit, badRequest, cleanText, escapeRegex, isId, notFound, paging, str, wrap } from '../utils/http.js';
 import { propertyPath } from '../utils/slug.js';
+import { deleteTourOf } from './tourController.js';
+import { onListingRemoved, onListingSaved } from '../services/seo/automation.js';
 
 export const stats = wrap(async (req, res) => {
   const since = new Date(Date.now() - 30 * 86400000);
@@ -77,6 +82,8 @@ export const updateUser = wrap(async (req, res) => {
     user.status = b.status;
     // Suspending a lister pauses their active listings.
     if (b.status === 'suspended') await Property.updateMany({ owner: user._id, status: 'active' }, { status: 'paused' });
+    // Suspension signs the user out on every device at once.
+    if (b.status === 'suspended') await endAllSessions(user._id);
   }
   await user.save();
   await audit(req, 'admin.user-update', 'user', user._id, { before, after: { role: user.role, status: user.status }, reason });
@@ -100,7 +107,7 @@ export const listings = wrap(async (req, res) => {
   }
   const [items, total] = await Promise.all([
     Property.find(filter)
-      .select('title slug status city locality price listingType owner possibleDuplicateOf listingVerified rera isDemo createdAt views leadsCount')
+      .select('title slug status city locality price listingType owner possibleDuplicateOf listingVerified rera isDemo createdAt views leadsCount placeSlug propertyType bedrooms areaSqft images')
       .populate('owner', 'name email role')
       .populate('possibleDuplicateOf', 'title slug')
       .sort({ createdAt: -1 })
@@ -136,6 +143,7 @@ export const moderateListing = wrap(async (req, res) => {
     changes.clearDuplicate = true;
   }
   await p.save();
+  await onListingSaved(p, { reason: 'moderation' });
   await audit(req, 'admin.listing-moderate', 'property', p._id, { ...changes, reason });
   if (changes.status && changes.status !== 'active') {
     await notify(p.owner, { type: 'moderation', title: `Your listing was ${changes.status}`, body: `${p.title}: ${reason}`, link: '/dashboard' });
@@ -152,6 +160,8 @@ export const deleteListing = wrap(async (req, res) => {
   const p = await Property.findById(req.params.id);
   if (!p) throw notFound('Property not found');
   await p.deleteOne();
+  await deleteTourOf(p._id);
+  await onListingRemoved(p);
   await audit(req, 'admin.listing-delete', 'property', p._id, { title: p.title, owner: String(p.owner), reason });
   res.json({ ok: true });
 });
@@ -219,12 +229,13 @@ export const integrations = wrap(async (req, res) => {
   res.json({
     configured: {
       database: { status: dbState },
-      llm: { enabled: llmEnabled(), provider: llmEnabled() ? llmProvider() : null, note: llmEnabled() ? '' : 'AI_API_KEY not set — rule-based analysis and chat are used.' },
+      llm: { enabled: llmEnabled(), provider: llmProviders()[0]?.provider || null, providers: llmProviders().map((p) => ({ provider: p.provider, model: p.model })), note: llmEnabled() ? '' : 'No AI key set (ANTHROPIC_API_KEY or GEMINI_API_KEY): rule-based analysis and chat are used.' },
       places: { provider: providerName(), note: providerName() === 'google' && !process.env.GOOGLE_MAPS_API_KEY ? 'GOOGLE_MAPS_API_KEY missing' : '' },
       routing: { enabled: routingEnabled(), note: routingEnabled() ? '' : 'No routing provider — only straight-line distances are shown.' },
       geocoding: { provider: process.env.GEOCODER || 'nominatim' },
-      email: { enabled: false, note: 'No email transport configured; password-reset links are shown only outside production.' },
-      sms: { enabled: false, note: 'No SMS gateway configured; OTP codes are shown only outside production.' },
+      email: { enabled: mailReady(), provider: mailProvider(), note: mailReady() ? '' : 'No email set up (GMAIL_USER + GMAIL_APP_PASSWORD or SMTP_*): sign-in codes and reset links are shown on screen outside production only.' },
+      sms: { enabled: firebaseReady(), provider: firebaseReady() ? 'firebase' : 'none', note: firebaseReady() ? '' : 'Phone sign-in needs Firebase (FIREBASE_* in server/.env); OTP codes are shown only outside production.' },
+      google: { enabled: googleReady(), note: googleReady() ? '' : 'GOOGLE_CLIENT_ID not set: the Continue with Google button is hidden.' },
       rera: { automated: false, note: 'No official RERA feeds configured; verification is manual against state portals.' },
     },
     last24h: rows.map((r) => ({ service: r._id, total: r.total, failures: r.failures, avgLatencyMs: Math.round(r.avgLatency || 0), lastMessage: r.last.message, lastAt: r.last.createdAt, lastOk: r.last.ok })),

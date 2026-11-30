@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { errorMessage, getLocation, listProperties, saveSearch } from '../api/client.js';
+import { errorMessage, getLandingPage, getLocation, getSeoHead, listProperties, saveSearch } from '../api/client.js';
 import { useExplore } from '../hooks/useExplore.js';
 import FilterSidebar from '../components/FilterSidebar.jsx';
 import PropertyCard from '../components/PropertyCard.jsx';
 import MapView from '../components/MapView.jsx';
 import SearchBox from '../components/SearchBox.jsx';
-import { EmptyState, ErrorState, GridSkeleton } from '../components/ui.jsx';
+import { EmptyState, ErrorState, GridSkeleton, SHOW_DEMO_LABELS } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useChat } from '../context/ChatContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { SORT_OPTIONS } from '../utils/constants.js';
 import { formatINR, labelize, propertyId } from '../utils/format.js';
+import { COMMERCIAL_GROUP, placeLandingPath, searchUrl } from '../utils/landing.js';
 
 const PAGE_SIZE = 12;
 const FILTER_KEYS = [
@@ -27,10 +29,11 @@ const PRESETS = {
   all: { title: 'Properties' },
 };
 
-function parseFilters(sp, preset) {
+function parseFilters(sp, preset, defaults = {}) {
   const page = parseInt(sp.get('page') || '1', 10);
   const out = { listingType: sp.get('listingType') === 'rent' ? 'rent' : sp.get('listingType') === 'sale' ? 'sale' : preset.listingType || 'sale' };
-  for (const k of FILTER_KEYS) out[k] = sp.get(k) || '';
+  // A location / category page fixes some filters (type, BHK) unless the visitor changes them.
+  for (const k of FILTER_KEYS) out[k] = sp.get(k) || defaults[k] || '';
   out.radiusKm = out.radiusKm || '5';
   out.sort = out.sort || (out.q ? 'relevance' : 'newest');
   out.page = page > 0 ? page : 1;
@@ -63,19 +66,43 @@ function Pager({ page, pages, onChange }) {
   );
 }
 
-export default function SearchPage({ mode = 'all' }) {
+export default function SearchPage({ mode = 'all', landing = '', typePage = null }) {
   const preset = PRESETS[mode] || PRESETS.all;
   const [searchParams, setSearchParams] = useSearchParams();
   const queryKey = searchParams.toString();
-  const filters = useMemo(() => parseFilters(new URLSearchParams(queryKey), preset), [queryKey, preset]);
+  // Location / category page (/3-bhk-flats-for-sale-in-noida): heading, intro and fixed filters from the server.
+  const [landingView, setLandingView] = useState(null);
+  const landingParams = landingView?.params;
+  // Filters the address itself sets: type and BHK on /3-bhk-flats-for-sale-in-noida, type on /villas-for-sale.
+  const defaults = useMemo(() => {
+    if (landingParams) {
+      const { location, commercial, bedroomsExact, ...rest } = landingParams; // eslint-disable-line no-unused-vars
+      return commercial ? { ...rest, propertyType: COMMERCIAL_GROUP.join(',') } : rest;
+    }
+    return typePage ? { propertyType: typePage.propertyType } : undefined;
+  }, [landingParams, typePage]);
+  const filters = useMemo(() => parseFilters(new URLSearchParams(queryKey), preset, defaults), [queryKey, preset, defaults]);
   const { user } = useAuth();
   const toast = useToast();
   const { place } = useParams();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [placeInfo, setPlaceInfo] = useState(null);
   // Approximate visitor location (from the network): with no place or filters chosen, nearest first.
   const here = useExplore()?.here;
   const fromKey = here ? `${here.lat},${here.lng}` : '';
+
+  // Buy / rent searches keep SEO-friendly addresses (see searchUrl); a location page once its filters are known.
+  const seoUrls = (mode === 'buy' || mode === 'rent') && !place && (!landing || Boolean(landingParams));
+  const urlContext = useMemo(() => (landingParams ? { place: landingParams.location, bhk: landingParams.bedrooms || '' } : {}), [landingParams]);
+  // The current filters as the address states them: query values plus what the path fixes.
+  const pageState = useCallback(() => {
+    const sp = new URLSearchParams(queryKey);
+    const state = Object.fromEntries(sp);
+    for (const [k, v] of Object.entries(defaults || {})) if (v && !sp.has(k)) state[k] = v;
+    state.listingType = sp.get('listingType') || preset.listingType || 'sale';
+    return state;
+  }, [queryKey, defaults, preset]);
 
   useEffect(() => {
     setPlaceInfo(null);
@@ -94,6 +121,36 @@ export default function SearchPage({ mode = 'all' }) {
     };
   }, [place, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    setLandingView(null);
+    if (!landing) return undefined;
+    let live = true;
+    getLandingPage(landing)
+      .then((d) => {
+        if (!live) return;
+        if (d.redirect) navigate(d.redirect + window.location.search, { replace: true });
+        else setLandingView(d);
+      })
+      .catch(() => live && setLandingView({ missing: true }));
+    return () => {
+      live = false;
+    };
+  }, [landing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Type pages (/villas-for-sale) are indexable only with enough real listings; the server decides.
+  const [typeRobots, setTypeRobots] = useState('');
+  useEffect(() => {
+    setTypeRobots('');
+    if (!typePage) return undefined;
+    let live = true;
+    getSeoHead(typePage.canonicalPath)
+      .then((h) => live && setTypeRobots(/name="robots" content="([^"]+)"/.exec(h.tags || '')?.[1] || ''))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [typePage]);
+
   const [result, setResult] = useState({ status: 'loading', items: [], total: 0, pages: 1, facets: null, error: '' });
   const [reloadKey, setReloadKey] = useState(0);
   const [view, setView] = useState('list');
@@ -105,13 +162,19 @@ export default function SearchPage({ mode = 'all' }) {
 
   useEffect(() => {
     let cancelled = false;
-    const f = parseFilters(new URLSearchParams(queryKey), preset);
+    if (landing && !landingParams) return undefined; // wait for the page's filters
+    const f = parseFilters(new URLSearchParams(queryKey), preset, defaults);
     setResult((r) => ({ ...r, status: 'loading', error: '' }));
     const params = { ...f, radiusKm: f.near ? f.radiusKm : '', limit: PAGE_SIZE };
     if (place) params.location = place;
+    if (landingParams) {
+      params.location = landingParams.location;
+      // Exact BHK only while the visitor keeps the page's own BHK.
+      if (landingParams.bedroomsExact && params.bedrooms === landingParams.bedrooms) params.bedroomsExact = '1';
+    }
     // Nearest to the visitor first: by default on an open search, or when picked from the sort menu.
     const urlSort = new URLSearchParams(queryKey).get('sort');
-    const open = !place && !f.city && !f.locality && !f.pinCode && !f.q && !urlSort;
+    const open = !place && !landing && !typePage && !f.city && !f.locality && !f.pinCode && !f.q && !urlSort;
     if (fromKey && !f.near && (urlSort === 'nearest' || open)) {
       params.from = fromKey;
       delete params.sort;
@@ -124,26 +187,52 @@ export default function SearchPage({ mode = 'all' }) {
     return () => {
       cancelled = true;
     };
-  }, [queryKey, reloadKey, preset, mode, place, fromKey]);
+  }, [queryKey, reloadKey, preset, mode, place, fromKey, landing, landingParams, defaults, typePage]);
 
   const updateParams = useCallback(
     (patch, { keepPage = false } = {}) => {
+      // Buy / rent search: the whole filter state decides the address (/villas-for-rent?bedrooms=3).
+      if (seoUrls) {
+        const state = { ...pageState(), ...patch };
+        if (!keepPage) delete state.page;
+        navigate(searchUrl(state, urlContext));
+        return;
+      }
+      if (place && 'listingType' in patch) {
+        const next = new URLSearchParams(window.location.search);
+        next.delete('listingType');
+        next.delete('page');
+        navigate(`/${patch.listingType === 'rent' ? 'rent' : 'buy'}/${place}${next.toString() ? `?${next}` : ''}`);
+        return;
+      }
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
         Object.entries(patch).forEach(([key, value]) => {
           if (value === '' || value === null || value === undefined) next.delete(key);
           else next.set(key, String(value));
         });
+        // Every commercial type ticked on /commercial is the same as none.
+        const types = (next.get('propertyType') || '').split(',').filter(Boolean);
+        if (mode === 'commercial' && types.length === COMMERCIAL_GROUP.length && COMMERCIAL_GROUP.every((t) => types.includes(t))) next.delete('propertyType');
         if (!keepPage) next.delete('page');
         return next;
       });
     },
-    [setSearchParams]
+    [setSearchParams, seoUrls, pageState, urlContext, place, mode, navigate]
   );
+
+  // Any other spelling of the same search moves to its address: /buy?propertyType=villa → /villas-for-sale,
+  // /rent?listingType=sale → /buy, every type ticked → no type filter.
+  useEffect(() => {
+    if (!seoUrls) return;
+    const target = searchUrl(pageState(), urlContext);
+    if (target !== pathname + (queryKey ? `?${queryKey}` : '')) navigate(target, { replace: true });
+  }, [queryKey, pathname, seoUrls, pageState, urlContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function resetAll() {
     setNearState({ status: 'idle', error: '' });
-    setSearchParams(new URLSearchParams(mode === 'commercial' ? {} : { listingType: filters.listingType }));
+    if (seoUrls) return navigate(filters.listingType === 'rent' ? '/rent' : '/buy');
+    setSearchParams(new URLSearchParams(mode === 'commercial' || place ? {} : { listingType: filters.listingType }));
   }
 
   function handleNearMe() {
@@ -180,8 +269,35 @@ const placeName = placeInfo?.location
     ? [...(placeInfo.breadcrumb || [])].reverse().filter((c) => ['locality', 'city', 'town', 'state'].includes(c.type)).slice(0, 2).map((c) => c.name).join(', ')
     : '';
   const where = placeName || [filters.locality, filters.city].filter(Boolean).join(', ');
-  const title = `${mode === 'commercial' ? 'Commercial properties' : isRent ? 'Properties for rent' : 'Properties for sale'}${where ? ` in ${where}` : ''}`;
+  const heading = typePage ? `${typePage.label} for ${typePage.listingType === 'rent' ? 'rent' : 'sale'}` : mode === 'commercial' ? 'Commercial properties' : isRent ? 'Properties for rent' : 'Properties for sale';
+  const title = landingView?.h1 || `${heading}${where ? ` in ${where}` : ''}`;
   const cities = result.facets?.cities ?? [];
+
+  // Tell the assistant what is on screen, so "which of these…" and follow-ups use these results.
+  const { setPageContext } = useChat();
+  const chatKey = result.status === 'ready' ? `${pathname}|${title}|${result.items.map((p) => propertyId(p)).join(',')}` : '';
+  useEffect(() => {
+    if (!chatKey) return;
+    const crumb = (type) => placeInfo?.breadcrumb?.find((c) => c.type === type)?.name || '';
+    setPageContext({
+      path: pathname,
+      kind: 'search',
+      title,
+      filters: {
+        listingType: filters.listingType,
+        city: filters.city || crumb('city'),
+        locality: filters.locality || crumb('locality'),
+        propertyType: filters.propertyType,
+        commercial: mode === 'commercial' ? '1' : '',
+        bedrooms: filters.bedrooms,
+        minPrice: filters.minPrice,
+        maxPrice: filters.maxPrice,
+      },
+      itemIds: result.items.slice(0, 12).map((p) => propertyId(p)),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatKey]);
+  useEffect(() => () => setPageContext(null), [setPageContext]);
 
   const activeChips = [
     filters.city && { key: 'city', label: `City: ${filters.city}`, clear: { city: '', locality: '' } },
@@ -202,14 +318,14 @@ const placeName = placeInfo?.location
     filters.nearMetroKm && { key: 'metro', label: `Metro ≤ ${filters.nearMetroKm} km`, clear: { nearMetroKm: '' } },
     filters.nearSchoolKm && { key: 'school', label: `School ≤ ${filters.nearSchoolKm} km`, clear: { nearSchoolKm: '' } },
     filters.nearHospitalKm && { key: 'hosp', label: `Hospital ≤ ${filters.nearHospitalKm} km`, clear: { nearHospitalKm: '' } },
-    filters.excludeDemo && { key: 'demo', label: 'No demo', clear: { excludeDemo: '' } },
+    SHOW_DEMO_LABELS && filters.excludeDemo && { key: 'demo', label: 'No demo', clear: { excludeDemo: '' } },
     filters.near && { key: 'near', label: `Near you (${filters.radiusKm} km)`, clear: { near: '', radiusKm: '' } },
   ].filter(Boolean);
 
-  if (placeInfo?.missing) {
+  if (placeInfo?.missing || landingView?.missing) {
     return (
       <div className="container section">
-        <Helmet><title>Place not found | PropFinder</title><meta name="robots" content="noindex" /></Helmet>
+        <Helmet><title>Place not found | nookdoor</title><meta name="robots" content="noindex" /></Helmet>
         <EmptyState icon="📍" title="We don't know this place yet" action={<Link className="btn btn--primary" to={mode === 'rent' ? '/rent' : '/buy'}>Browse all listings</Link>}>
           Try searching by city or locality instead.
         </EmptyState>
@@ -223,10 +339,27 @@ const placeName = placeInfo?.location
 
   return (
     <div className="search-page">
-      <Helmet>
-        <title>{`${title} | PropFinder`}</title>
-        <meta name="description" content={`Browse ${result.total} ${title.toLowerCase()} on PropFinder with AI price analysis, RERA status and locality insights.`} />
-      </Helmet>
+      {landingView?.h1 ? (
+        <Helmet>
+          <title>{filters.page > 1 ? landingView.title.replace(/ \| nookdoor$/, ` – Page ${filters.page} | nookdoor`) : landingView.title}</title>
+          <meta name="description" content={landingView.metaDescription} />
+          <link rel="canonical" href={filters.page > 1 ? `${landingView.canonical}?page=${filters.page}` : landingView.canonical} />
+          <meta name="robots" content={[...searchParams.keys()].some((k) => k !== 'page') ? 'noindex,follow' : landingView.robots} />
+          <meta property="og:title" content={landingView.h1} />
+          <meta property="og:description" content={landingView.metaDescription} />
+          <meta property="og:type" content="website" />
+          {landingView.jsonLd && <script type="application/ld+json">{JSON.stringify(landingView.jsonLd)}</script>}
+        </Helmet>
+      ) : (
+        <Helmet>
+          <title>{`${title} | nookdoor`}</title>
+          <meta name="description" content={`Browse ${result.total} ${title.toLowerCase()} on nookdoor with AI price analysis, RERA status and locality insights.`} />
+          {/* /buy/<place> lists the same as the place's own page */}
+          {place && placeInfo?.location && <link rel="canonical" href={`${window.location.origin}${placeLandingPath(placeInfo.location.slug, isRent ? 'rent' : 'sale')}`} />}
+          {typePage && <link rel="canonical" href={`${window.location.origin}${typePage.canonicalPath}`} />}
+          {typePage && ([...searchParams.keys()].some((k) => k !== 'page') ? <meta name="robots" content="noindex,follow" /> : typeRobots && <meta name="robots" content={typeRobots} />)}
+        </Helmet>
+      )}
 
       <div className="search-top">
         <div className="container">
@@ -266,7 +399,15 @@ const placeName = placeInfo?.location
         <section className="results" aria-live="polite">
           <div className="results__head">
             <div>
+              {landingView?.breadcrumbs?.length > 1 && (
+                <nav className="breadcrumbs" aria-label="Breadcrumb">
+                  {landingView.breadcrumbs.slice(0, -1).map((c) => (
+                    <span key={c.path}><Link to={c.path}>{c.name}</Link><span aria-hidden="true"> / </span></span>
+                  ))}
+                </nav>
+              )}
               <h1 className="results__title">{title}</h1>
+              {landingView?.intro && filters.page === 1 && <p className="results__intro small muted">{landingView.intro}</p>}
               <p className="results__count">{loading && result.items.length === 0 ? 'Searching…' : `${result.total.toLocaleString('en-IN')} properties found`}</p>
               {result.sort === 'nearest' && here && <p className="small muted">Nearest to {here.city || 'your area'} first · approximate, worked out from your network</p>}
             </div>

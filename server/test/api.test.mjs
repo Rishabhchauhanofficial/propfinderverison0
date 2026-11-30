@@ -336,7 +336,7 @@ test('AI report: explained scores, honest data limits, cached', async () => {
   assert.equal(rep.nearby.distanceMethod, 'straight-line');
   assert.match(rep.disclaimer, /not guarantees/);
   assert.ok(rep.limitations.some((l) => /asking prices/.test(l)));
-  assert.ok(rep.narrative.watchouts.some((w) => /demo listing/.test(w)));
+  assert.ok(!rep.narrative.watchouts.some((w) => /demo/i.test(w)), 'demo labels are off unless SHOW_DEMO_LABELS=on');
   const again = await t.api(`/api/ai/properties/${id}/report`);
   assert.equal(again.data.cached, true);
   // Refresh is restricted to the lister/admin.
@@ -405,7 +405,7 @@ async function chat(body, token) {
   assert.equal(res.headers.get('content-type').split(';')[0], 'text/event-stream');
   const events = parseSSE(await res.text());
   const meta = events.find((e) => e.event === 'meta')?.data;
-  const text = events.filter((e) => e.event === 'delta').map((e) => e.data.text).join('');
+  const text = events.filter((e) => e.event === 'delta').reduce((acc, e) => (e.data.replace ? e.data.text : acc + e.data.text), '');
   return { events, meta, text, done: events.find((e) => e.event === 'done')?.data };
 }
 
@@ -441,9 +441,9 @@ test('chat: property-context questions use the report (RERA, schools, price)', a
 });
 
 test('chat: realtor tools only see their own data', async () => {
-  const r = await chat({ message: 'show my leads' }, agent);
+  const r = await chat({ message: 'show my leads', sessionId: 'agentsession01' }, agent);
   assert.equal(r.meta.intent, 'my-leads');
-  const b = await chat({ message: 'show my leads' }, buyer);
+  const b = await chat({ message: 'show my leads', sessionId: 'buyersession01' }, buyer);
   assert.notEqual(b.meta.intent, 'my-leads');
 });
 
@@ -451,6 +451,109 @@ test('chat: conversation history persists per session', async () => {
   const h = await t.api('/api/chat/history?sessionId=testsession01');
   assert.ok(h.data.messages.length >= 2);
   assert.equal(h.data.messages[0].role, 'user');
+});
+
+test('chat: EMI and loan eligibility are calculated in the chat', async () => {
+  const emi = await chat({ message: 'EMI for 50 lakh loan at 8.5% for 20 years', sessionId: 'loansession01' });
+  assert.equal(emi.meta.intent, 'finance');
+  assert.match(emi.text, /₹43,391/);
+  assert.ok(emi.meta.actions.some((a) => a.href === '/home-loans/emi-calculator'));
+  const elig = await chat({ message: 'how much loan can I get with 1 lakh salary', sessionId: 'loansession01' });
+  assert.match(elig.text, /₹50,000\/month/);
+  assert.match(elig.text, /₹57\.\d+ Lakh/);
+  // On a for-sale property: the loan is capped by RBI's loan-to-value rule for that price.
+  const list = await t.api('/api/properties?listingType=sale&minPrice=8000000&limit=1');
+  const p = list.data.items[0];
+  const onPage = await chat({ message: 'what is the EMI for this property', propertyId: p.id, sessionId: 'loansession01' });
+  assert.match(onPage.text, /75% of this property’s price/);
+});
+
+test('chat: commercial vs residential advice suggests both kinds of listing', async () => {
+  const r = await chat({ message: 'Which is best to buy, commercial or private property?', sessionId: 'advicesession1' });
+  assert.equal(r.meta.intent, 'advice');
+  const commercial = ['commercial', 'office', 'retail-shop'];
+  assert.ok(r.meta.cards.some((c) => commercial.includes(c.propertyType)), 'a commercial listing');
+  assert.ok(r.meta.cards.some((c) => !commercial.includes(c.propertyType)), 'a residential listing');
+  assert.match(r.text, /Commercial property/);
+});
+
+test('chat: 360° tour help depends on who is asking and where', async () => {
+  const anon = await chat({ message: 'I want to upload a 360 view of my property', sessionId: 'toursession001' });
+  assert.equal(anon.meta.intent, 'tour-help');
+  assert.match(anon.text, /first sign in/);
+  assert.ok(anon.meta.actions.some((a) => a.href.startsWith('/login')));
+  const mine = await t.api('/api/properties/mine', { token: agent });
+  const lister = await chat({ message: 'I want to upload a 360 view of my property', sessionId: 'toursession002' }, agent);
+  const tourLinks = lister.meta.actions.filter((a) => /^\/dashboard\/properties\/[a-f0-9]{24}\/tour$/.test(a.href));
+  assert.ok(tourLinks.length > 0, 'a tour-editor button per listing');
+  assert.equal(mine.status, 200);
+  const ids = new Set((mine.data.items || mine.data).map((p) => String(p._id || p.id)));
+  assert.ok(tourLinks.every((a) => ids.has(a.href.split('/')[3])), 'only the agent’s own listings');
+  const buyerAsks = await chat({ message: 'how to add 360 tour', sessionId: 'toursession003' }, buyer);
+  assert.match(buyerAsks.text, /first post the property/);
+  const inEditor = await chat({ message: 'how do I add photos?', page: { kind: 'tour-editor', title: '360° Tour' }, sessionId: 'toursession004' }, agent);
+  assert.equal(inEditor.meta.intent, 'tour-help');
+  assert.match(inEditor.text, /already in the 360° tour editor/);
+});
+
+test('chat: how-to questions get nookdoor guides; search pages keep their filters', async () => {
+  const how = await chat({ message: 'How do I compare properties?', sessionId: 'howsession0001' });
+  assert.equal(how.meta.intent, 'site-help');
+  assert.ok(how.meta.actions.some((a) => a.href === '/compare'));
+  const follow = await chat({ message: 'show only ready to move', page: { kind: 'search', title: 'Flats for sale in Noida', filters: { listingType: 'sale', city: 'Noida', propertyType: 'apartment' } }, sessionId: 'howsession0002' });
+  assert.equal(follow.meta.intent, 'search');
+  assert.ok(follow.meta.cards.length > 0);
+  assert.ok(follow.meta.cards.every((c) => c.city === 'Noida' && c.propertyType === 'apartment'));
+});
+
+test('chat: signing in keeps the conversation started as a visitor', async () => {
+  await chat({ message: 'EMI for 30 lakh at 9% for 15 years', sessionId: 'claimsession01' });
+  const h = await t.api('/api/chat/history?sessionId=claimsession01', { token: buyer });
+  assert.ok(h.data.messages.length >= 2);
+  assert.equal((await t.api('/api/chat/history?sessionId=claimsession01')).data.messages.length, 0, 'no longer readable anonymously');
+});
+
+test('chat: Gemini answers when configured, with outside links removed', async () => {
+  const http = await import('node:http');
+  let gemini = 0;
+  let anthropic = 0;
+  let prompt = null;
+  const mock = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      if (!req.url.includes(':streamGenerateContent')) {
+        anthropic += 1;
+        res.writeHead(500);
+        return res.end();
+      }
+      gemini += 1;
+      prompt = JSON.parse(body);
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Residential suits self-use. See https://example.com/x or ' }] } }] }) + '\r\n\r\n');
+      res.write('data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'www.otherportal.com, or our [EMI calculator](/home-loans/emi-calculator).' }] } }] }) + '\r\n\r\n');
+      res.end();
+    });
+  });
+  await new Promise((r) => mock.listen(0, r));
+  const base = `http://127.0.0.1:${mock.address().port}`;
+  Object.assign(process.env, { GEMINI_API_KEY: 'g-test', GEMINI_BASE_URL: base, ANTHROPIC_API_KEY: 'a-test', ANTHROPIC_BASE_URL: base, AI_PROVIDER: 'anthropic' });
+  try {
+    const r = await chat({ message: 'Should I buy commercial or residential?', page: { kind: 'home', title: 'nookdoor' }, sessionId: 'geminisession1' }, buyer);
+    assert.equal(r.done.source, 'llm');
+    assert.equal(gemini, 1, 'the assistant prefers Gemini');
+    assert.equal(anthropic, 0);
+    assert.ok(!/https?:|www\.|otherportal/.test(r.text), r.text);
+    assert.match(r.text, /\[EMI calculator\]\(\/home-loans\/emi-calculator\)/);
+    const system = prompt.systemInstruction.parts[0].text;
+    assert.match(system, /Never mention, recommend or link to any other website/);
+    const data = prompt.contents.at(-1).parts[0].text;
+    assert.match(data, /"signedIn":true/);
+    assert.match(data, /"kind":"home"/);
+  } finally {
+    for (const k of ['GEMINI_API_KEY', 'GEMINI_BASE_URL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'AI_PROVIDER']) delete process.env[k];
+    mock.close();
+  }
 });
 
 /* ---------------- admin ---------------- */
@@ -494,7 +597,8 @@ test('public stats are real counts; sitemap, robots and projects are served', as
   assert.ok(s.data.listings > 0 && s.data.demoListings > 0);
   const sm = await t.api('/sitemap.xml', { raw: true });
   assert.equal(sm.status, 200);
-  assert.match(await sm.text(), /<urlset/);
+  assert.match(await sm.text(), /<sitemapindex/);
+  assert.match(await (await t.api('/sitemaps/properties-1.xml', { raw: true })).text(), /<urlset/);
   assert.equal((await t.api('/robots.txt', { raw: true })).status, 200);
   const projects = await t.api('/api/projects');
   assert.ok(projects.data.items.length >= 3);

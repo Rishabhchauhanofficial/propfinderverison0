@@ -1,6 +1,6 @@
 /*
  * Finds phone numbers in listing photos, brochures (PDF), videos and text, so contact details can't
- * bypass PropFinder's lead flow. Indian mobiles, landlines with STD code and 1800 toll-free numbers.
+ * bypass nookdoor's lead flow. Indian mobiles, landlines with STD code and 1800 toll-free numbers.
  *
  *  - Photos: OCR (Tesseract via tesseract.js) on several cleaned-up versions of the image: enlarged
  *    so small text is readable, contrast-stretched, and inverted for light-on-dark text.

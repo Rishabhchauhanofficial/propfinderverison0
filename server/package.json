@@ -8,7 +8,7 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed": "node src/data/seed.js",
-    "test": "node --test --test-concurrency=1 test/units.test.mjs test/api.test.mjs test/locations.test.mjs test/media.test.mjs test/activity.test.mjs test/rera.test.mjs test/explore.test.mjs",
+    "test": "node --test --test-concurrency=1 test/units.test.mjs test/api.test.mjs test/locations.test.mjs test/media.test.mjs test/activity.test.mjs test/rera.test.mjs test/explore.test.mjs test/seo.test.mjs test/tour.test.mjs test/auth.test.mjs",
     "lint": "eslint src test",
     "import:locations": "node src/data/importLocations.js"
   },
@@ -26,6 +26,7 @@
     "mongoose": "^8.6.0",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
+    "nodemailer": "^6.9.16",
     "pdfjs-dist": "^6.4.299",
     "puppeteer-core": "^25.16.0",
     "sharp": "^0.35.5",

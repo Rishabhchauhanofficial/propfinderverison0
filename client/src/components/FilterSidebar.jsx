@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatINR } from '../utils/format.js';
+import { SHOW_DEMO_LABELS } from './ui.jsx';
 import { AMENITIES, BHK_OPTIONS, COMMERCIAL_TYPES, FURNISHING_OPTIONS, PROPERTY_TYPES, RENT_PRICE_STEPS, SALE_PRICE_STEPS } from '../utils/constants.js';
 
 const list = (s) => String(s || '').split(',').filter(Boolean);
@@ -184,8 +185,8 @@ export default function FilterSidebar({ filters, facets, onChange, onReset, onNe
 
         <Section title="Trust & verification" defaultOpen={false}>
           <label className="check"><input type="checkbox" checked={filters.reraVerified === '1'} onChange={(e) => onChange({ reraVerified: e.target.checked ? '1' : '' })} /> RERA registration verified</label>
-          <label className="check"><input type="checkbox" checked={filters.verified === '1'} onChange={(e) => onChange({ verified: e.target.checked ? '1' : '' })} /> Listing checked by PropFinder</label>
-          <label className="check"><input type="checkbox" checked={filters.excludeDemo === '1'} onChange={(e) => onChange({ excludeDemo: e.target.checked ? '1' : '' })} /> Hide demo listings</label>
+          <label className="check"><input type="checkbox" checked={filters.verified === '1'} onChange={(e) => onChange({ verified: e.target.checked ? '1' : '' })} /> Listing checked by nookdoor</label>
+          {SHOW_DEMO_LABELS && <label className="check"><input type="checkbox" checked={filters.excludeDemo === '1'} onChange={(e) => onChange({ excludeDemo: e.target.checked ? '1' : '' })} /> Hide demo listings</label>}
           <span className="sidebar__label" style={{ marginTop: 10 }}>Posted by</span>
           <div className="chip-row">
             {[['', 'Anyone'], ['owner', 'Owner'], ['agent', 'Agent'], ['builder', 'Builder']].map(([v, l]) => (

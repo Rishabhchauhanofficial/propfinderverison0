@@ -52,7 +52,7 @@ export const geocode = wrap(async (req, res) => {
   try {
     const base = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
     const url = `${base}/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=in&q=${encodeURIComponent(q)}`;
-    const r = await fetch(url, { headers: { 'user-agent': 'PropFinder/2.0 (listing geocoder)', 'accept-language': 'en' }, signal: AbortSignal.timeout(10000) });
+    const r = await fetch(url, { headers: { 'user-agent': 'nookdoor/2.0 (listing geocoder)', 'accept-language': 'en' }, signal: AbortSignal.timeout(10000) });
     if (!r.ok) throw new Error(`Nominatim HTTP ${r.status}`);
     const rows = await r.json();
     const items = rows.map((x) => ({
@@ -127,7 +127,7 @@ export const localityInsights = wrap(async (req, res) => {
     center,
     centerNote: 'Centre is the average position of listings here, used for nearby-facility lookups.',
     segments,
-    benchmarkNote: 'Median asking price per sq ft from active PropFinder listings (shown when at least 3 listings exist). These are not transaction prices.',
+    benchmarkNote: 'Median asking price per sq ft from active nookdoor listings (shown when at least 3 listings exist). These are not transaction prices.',
     nearby,
     reviewSummary: { count: ratings.length, avg: ratings.length ? Math.round((ratings.reduce((a, r) => a + r.ratings.overall, 0) / ratings.length) * 10) / 10 : null },
   });

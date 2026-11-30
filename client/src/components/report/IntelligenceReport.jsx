@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getReport, errorMessage } from '../../api/client.js';
 import { ScoreGauge, FairnessBadge, SourceTag } from '../AiBadge.jsx';
-import { ConfidencePill, PanelSkeleton } from '../ui.jsx';
+import { ConfidencePill, PanelSkeleton, SHOW_DEMO_LABELS } from '../ui.jsx';
 import NearbyMap, { CATEGORY_COLORS } from '../NearbyMap.jsx';
 import { formatDate, formatINR, propertyPath } from '../../utils/format.js';
 import { PRIORITIES } from '../../utils/constants.js';
@@ -246,13 +246,13 @@ export default function IntelligenceReport({ propertyId, property }) {
             <p className="small">
               This listing asks <strong>₹{pos.thisPerSqft.toLocaleString('en-IN')}/sq ft</strong>; the median of {pos.sampleSize} comparable listings is <strong>₹{pos.medianPerSqft.toLocaleString('en-IN')}/sq ft</strong> ({pos.deltaPct > 0 ? '+' : ''}{pos.deltaPct}%). Comparable set: {comps.scope?.toLowerCase()}
               {comps.period ? `, posted ${formatDate(comps.period.from)} – ${formatDate(comps.period.to)}` : ''}.
-              {comps.demoCount ? ` ${comps.demoCount} of them are demo listings.` : ''}
+              {SHOW_DEMO_LABELS && comps.demoCount ? ` ${comps.demoCount} of them are demo listings.` : ''}
             </p>
           </>
         ) : (
           <p className="small">Only {pos.sampleSize} comparable active listing(s) were found — too few for a fair price comparison. Check recent registered sale prices or ask a local valuer.</p>
         )}
-        <p className="tiny muted">Based on asking prices of active PropFinder listings, not completed transactions.</p>
+        <p className="tiny muted">Based on asking prices of active nookdoor listings, not completed transactions.</p>
       </div>
       {comps.items?.length > 0 && (
         <div className="table-wrap">
@@ -269,7 +269,7 @@ export default function IntelligenceReport({ propertyId, property }) {
             <tbody>
               {comps.items.map((c) => (
                 <tr key={c.id}>
-                  <td><Link to={propertyPath(c)}>{c.title}</Link>{c.isDemo ? <span className="tiny muted"> (demo)</span> : null}</td>
+                  <td><Link to={propertyPath(c)}>{c.title}</Link>{SHOW_DEMO_LABELS && c.isDemo ? <span className="tiny muted"> (demo)</span> : null}</td>
                   <td>{formatINR(c.price)}</td>
                   <td>{c.areaSqft} sq ft</td>
                   <td>₹{c.perSqft.toLocaleString('en-IN')}</td>

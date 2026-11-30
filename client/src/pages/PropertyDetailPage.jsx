@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { errorMessage, getMarketing, getProperty } from '../api/client.js';
@@ -9,12 +9,18 @@ import Reviews from '../components/Reviews.jsx';
 import ContactPanel from '../components/ContactPanel.jsx';
 import ReportDialog from '../components/ReportDialog.jsx';
 import MediaPanel from '../components/MediaPanel.jsx';
-import { DemoBadge, EmptyState, PanelSkeleton, ReraBadge, Skeleton } from '../components/ui.jsx';
+import { DemoBadge, EmptyState, PanelSkeleton, ReraBadge, SHOW_DEMO_LABELS, Skeleton } from '../components/ui.jsx';
 import { SourceTag } from '../components/AiBadge.jsx';
 import { useShortlist } from '../context/ShortlistContext.jsx';
 import { useChat } from '../context/ChatContext.jsx';
 import { formatArea, formatDate, formatFullINR, formatINR, formatPerSqft, labelize, propertyId, propertyPath } from '../utils/format.js';
 import { FURNISHING_OPTIONS } from '../utils/constants.js';
+import { localityPath, slugify } from '../utils/slug.js';
+import { placeLandingPath } from '../utils/landing.js';
+
+// The 360° viewer (and its library) loads only for listings that have a published tour.
+const PropertyTour = lazy(() => import('../components/tour/PropertyTour.jsx'));
+const EmiCalculator = lazy(() => import('../components/tools/EmiCalculator.jsx'));
 
 function jsonLd(p, url) {
   return {
@@ -31,7 +37,7 @@ function jsonLd(p, url) {
   };
 }
 
-function Gallery({ images, total, title, isDemo }) {
+function Gallery({ images, total, title, isDemo, alts = {} }) {
   const [active, setActive] = useState(0);
   const [lightbox, setLightbox] = useState(false);
   const touch = useRef(null);
@@ -68,7 +74,7 @@ function Gallery({ images, total, title, isDemo }) {
         }}
       >
         {images.map((src, i) => (
-          <img key={src + i} src={src} alt={`${title}, photo ${i + 1} of ${n}`} className={`gallery__img${i === active ? ' is-active' : ''}`} loading={i === 0 ? 'eager' : 'lazy'} onClick={() => setLightbox(true)} />
+          <img key={src + i} src={src} alt={alts[src] || `${title}, photo ${i + 1} of ${n}`} className={`gallery__img${i === active ? ' is-active' : ''}`} loading={i === 0 ? 'eager' : 'lazy'} onClick={() => setLightbox(true)} />
         ))}
         {n > 1 && (
           <>
@@ -76,7 +82,7 @@ function Gallery({ images, total, title, isDemo }) {
             <button type="button" className="gallery__nav gallery__nav--next" aria-label="Next photo" onClick={() => go(1)}>›</button>
           </>
         )}
-        <span className="gallery__count">{active + 1} / {n}{total > n ? ` · ${total - n} more after sign-in` : ''}{isDemo ? ' · demo placeholder photos' : ''}</span>
+        <span className="gallery__count">{active + 1} / {n}{total > n ? ` · ${total - n} more after sign-in` : ''}{SHOW_DEMO_LABELS && isDemo ? ' · demo placeholder photos' : ''}</span>
       </div>
       {n > 1 && (
         <div className="gallery__thumbs">
@@ -89,7 +95,7 @@ function Gallery({ images, total, title, isDemo }) {
       )}
       {lightbox && (
         <div className="lightbox" role="dialog" aria-label="Photo viewer" onClick={() => setLightbox(false)}>
-          <img src={images[active]} alt={`${title}, photo ${active + 1}`} onClick={(e) => e.stopPropagation()} />
+          <img src={images[active]} alt={alts[images[active]] || `${title}, photo ${active + 1}`} onClick={(e) => e.stopPropagation()} />
           <button type="button" className="lightbox__close" aria-label="Close">×</button>
         </div>
       )}
@@ -209,7 +215,11 @@ export default function PropertyDetailPage() {
   const ppsf = !isRent ? formatPerSqft(property.pricePerSqft) : null;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const url = `${origin}${propertyPath(property)}`;
-  const metaDescription = (property.description || `${property.title} in ${property.locality}, ${property.city}.`).slice(0, 160);
+  // Published SEO (from the admin SEO system) when there is one, else the listing's own text.
+  const seo = property.seo;
+  const metaDescription = seo?.metaDescription || (property.description || `${property.title} in ${property.locality}, ${property.city}.`).slice(0, 160);
+  const alts = Object.fromEntries((seo?.images || []).filter((i) => i.alt).map((i) => [i.url, i.alt]));
+  const moreLinks = (seo?.internalLinks || []).filter((l) => l.reason !== 'similar listing');
   const saved = isFavorite(pid);
   const comparing = inCompare(pid);
 
@@ -233,26 +243,29 @@ export default function PropertyDetailPage() {
   return (
     <div className="container detail-page">
       <Helmet>
-        <title>{`${property.title} | PropFinder`}</title>
+        <title>{seo?.title || `${property.title} | nookdoor`}</title>
         <meta name="description" content={metaDescription} />
-        <link rel="canonical" href={url} />
-        <meta property="og:title" content={property.title} />
-        <meta property="og:description" content={metaDescription} />
+        <link rel="canonical" href={seo?.canonical || url} />
+        <meta property="og:title" content={seo?.og?.title || property.title} />
+        <meta property="og:description" content={seo?.og?.description || metaDescription} />
         <meta property="og:type" content="website" />
-        {images[0] && <meta property="og:image" content={images[0]} />}
-        {property.isDemo && <meta name="robots" content="noindex" />}
-        <script type="application/ld+json">{JSON.stringify(jsonLd(property, url))}</script>
+        {(seo?.og?.image || images[0]) && <meta property="og:image" content={seo?.og?.image || images[0]} />}
+        {seo?.twitter && <meta name="twitter:card" content={seo.twitter.card || 'summary'} />}
+        {seo?.twitter?.title && <meta name="twitter:title" content={seo.twitter.title} />}
+        {seo?.twitter?.description && <meta name="twitter:description" content={seo.twitter.description} />}
+        {property.isDemo || property.status !== 'active' ? <meta name="robots" content="noindex" /> : seo?.robots && <meta name="robots" content={seo.robots} />}
+        <script type="application/ld+json">{JSON.stringify(seo?.jsonLd || jsonLd(property, url))}</script>
       </Helmet>
 
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link>
         <span aria-hidden="true">/</span>
-        <Link to={`/${isRent ? 'rent' : 'buy'}?city=${encodeURIComponent(property.city)}`}>{property.city}</Link>
+        <Link to={placeLandingPath(slugify(property.city), isRent ? 'rent' : 'sale')}>{property.city}</Link>
         <span aria-hidden="true">/</span>
-        <Link to={`/locality/${encodeURIComponent(property.city)}/${encodeURIComponent(property.locality)}`}>{property.locality}</Link>
+        <Link to={localityPath(property.city, property.locality)}>{property.locality}</Link>
       </nav>
 
-      {property.isDemo && (
+      {SHOW_DEMO_LABELS && property.isDemo && (
         <div className="alert alert--info demo-banner">
           <DemoBadge /> This is a <strong>demo listing</strong> with illustrative data and placeholder photos. It is not a real property for {isRent ? 'rent' : 'sale'}.
         </div>
@@ -263,14 +276,14 @@ export default function PropertyDetailPage() {
 
       <div className="detail-grid">
         <div className="detail-main">
-          <Gallery key={pid} images={images} total={property.media?.images} title={property.title} isDemo={property.isDemo} />
+          <Gallery key={pid} images={images} total={property.media?.images} title={property.title} isDemo={property.isDemo} alts={alts} />
           <MediaPanel item={property} />
 
           <header className="detail__head">
             <div className="detail__tags">
               <span className={`prop-card__tag ${isRent ? 'tag--rent' : 'tag--sale'}`}>{isRent ? 'For Rent' : 'For Sale'}</span>
               {property.status && property.status !== 'active' && <span className="status-pill">{labelize(property.status)}</span>}
-              {property.listingVerified && <span className="badge badge--good">Checked by PropFinder</span>}
+              {property.listingVerified && <span className="badge badge--good">Checked by nookdoor</span>}
               <ReraBadge status={property.rera?.status} />
             </div>
             <h1 className="detail__title">{property.title}</h1>
@@ -283,9 +296,16 @@ export default function PropertyDetailPage() {
               <button type="button" className={`btn btn--outline btn--sm${comparing ? ' is-on' : ''}`} aria-pressed={comparing} onClick={() => toggleCompare(property)}>{comparing ? '⇄ In compare' : '⇄ Compare'}</button>
               <button type="button" className="btn btn--outline btn--sm" onClick={() => ask('Summarise the pros and cons of this property')}>💬 Ask AI about this</button>
               {property.isOwner && <Link className="btn btn--outline btn--sm" to={`/property/${pid}/edit`}>Edit listing</Link>}
+              {property.isOwner && <Link className="btn btn--outline btn--sm" to={`/dashboard/properties/${property._id || pid}/tour`}>360° Tour</Link>}
               {!property.isOwner && <button type="button" className="link-btn small" onClick={() => setReportOpen(true)}>Report listing</button>}
             </div>
           </header>
+
+          {property.hasVirtualTour && (
+            <Suspense fallback={<PanelSkeleton />}>
+              <PropertyTour propertyId={property._id || pid} />
+            </Suspense>
+          )}
 
           <section className="panel" aria-labelledby="overview-title">
             <h2 id="overview-title" className="panel__title">Overview</h2>
@@ -299,13 +319,36 @@ export default function PropertyDetailPage() {
           <section className="panel" aria-labelledby="desc-title">
             <h2 id="desc-title" className="panel__title">About this property</h2>
             <p className="prose">{property.description || 'No description provided.'}</p>
-            <p className="tiny muted">Description provided by the lister — not verified by PropFinder.</p>
+            <p className="tiny muted">Description provided by the lister — not verified by nookdoor.</p>
           </section>
 
           {amenities.length > 0 && (
             <section className="panel" aria-labelledby="amenity-title">
               <h2 id="amenity-title" className="panel__title">Amenities (as listed)</h2>
               <ul className="amenities">{amenities.map((a) => <li key={a}>{a}</li>)}</ul>
+            </section>
+          )}
+
+          {!isRent && property.price > 0 && (
+            <section className="panel" aria-labelledby="emi-title" id="emi">
+              <div className="panel__head">
+                <h2 id="emi-title" className="panel__title">EMI calculator</h2>
+                <Link to="/home-loans" className="link-btn">Check loan eligibility</Link>
+              </div>
+              <Suspense fallback={<PanelSkeleton />}>
+                <EmiCalculator price={property.price} />
+              </Suspense>
+            </section>
+          )}
+
+          {seo?.faq?.length > 0 && (
+            <section className="panel" aria-labelledby="faq-title">
+              <h2 id="faq-title" className="panel__title">Questions about this property</h2>
+              <dl className="faq">
+                {seo.faq.map((f) => (
+                  <div key={f.q} className="faq__item"><dt>{f.q}</dt><dd>{f.a}</dd></div>
+                ))}
+              </dl>
             </section>
           )}
 
@@ -322,6 +365,13 @@ export default function PropertyDetailPage() {
               <h2 id="related-title" className="section__title">Similar properties</h2>
               <div className="results-grid">{related.map((p) => <PropertyCard key={propertyId(p)} property={p} />)}</div>
             </section>
+          )}
+
+          {moreLinks.length > 0 && (
+            <nav className="section-tight" aria-label="Related searches">
+              <h2 className="section__title">Related searches</h2>
+              <div className="chip-row">{moreLinks.map((l) => <Link key={l.path} className="chip" to={l.path}>{l.anchor}</Link>)}</div>
+            </nav>
           )}
         </div>
 

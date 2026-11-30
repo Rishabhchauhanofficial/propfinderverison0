@@ -5,10 +5,13 @@ import { admin, errorMessage, openPrivateFile } from '../api/client.js';
 import { useAsync } from '../hooks/useUi.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { DemoBadge, ErrorState, Modal, ReraBadge } from '../components/ui.jsx';
+import ShareMenu from '../components/ShareMenu.jsx';
+import SeoConsole from './admin/SeoConsole.jsx';
 import { formatDate, formatINR, labelize, propertyPath } from '../utils/format.js';
 
 const TABS = [
   ['overview', 'Overview'],
+  ['seo', 'SEO & AI'],
   ['rera', 'RERA queue'],
   ['reviews', 'Reviews'],
   ['reports', 'Reports'],
@@ -309,6 +312,7 @@ function Listings() {
                   <ReraBadge status={p.rera?.status} small />
                 </td>
                 <td className="nowrap">
+                  {p.status === 'active' && <ShareMenu property={p} />}
                   {p.status === 'active' ? <button type="button" className="btn btn--outline btn--sm" onClick={() => moderate(p, 'paused')}>Pause</button> : <button type="button" className="btn btn--outline btn--sm" onClick={() => moderate(p, 'active')}>Reinstate</button>}
                   <button type="button" className="btn btn--ghost btn--sm" title="Mark as checked after reviewing the lister's documents" onClick={() => act(() => admin.moderateListing(p._id, { listingVerified: !p.listingVerified, reason: 'Documents reviewed' }), p.listingVerified ? 'Check removed.' : 'Marked as checked.', res.reload)}>{p.listingVerified ? 'Uncheck' : 'Mark checked'}</button>
                   <button type="button" className="btn btn--danger btn--sm" onClick={() => { setDel(p); setDelForm({ confirm: '', reason: '' }); }}>Delete</button>
@@ -488,10 +492,10 @@ function Messages() {
 export default function AdminPage() {
   const [sp, setSp] = useSearchParams();
   const tab = TABS.some(([k]) => k === sp.get('tab')) ? sp.get('tab') : 'overview';
-  const C = { overview: Overview, rera: ReraQueue, reviews: ReviewsQueue, reports: Reports, listings: Listings, users: Users, ai: AiJobs, integrations: Integrations, analytics: Analytics, audit: Audit, messages: Messages }[tab];
+  const C = { overview: Overview, seo: SeoConsole, rera: ReraQueue, reviews: ReviewsQueue, reports: Reports, listings: Listings, users: Users, ai: AiJobs, integrations: Integrations, analytics: Analytics, audit: Audit, messages: Messages }[tab];
   return (
     <div className="container section">
-      <Helmet><title>Admin | PropFinder</title><meta name="robots" content="noindex" /></Helmet>
+      <Helmet><title>Admin | nookdoor</title><meta name="robots" content="noindex" /></Helmet>
       <header className="page-head"><h1>Admin console</h1><p className="muted">Every moderation and account action is recorded in the audit log.</p></header>
       <div className="tabs tabs--scroll" role="tablist">
         {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={`tab${tab === k ? ' is-active' : ''}`} onClick={() => setSp({ tab: k })}>{l}</button>)}

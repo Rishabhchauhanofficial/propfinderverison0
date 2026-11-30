@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useExplore } from '../hooks/useExplore.js';
+import Logo from './Logo.jsx';
 
 /** One column of links that follow the listings (see server/src/services/exploreService.js). */
 function LinkColumn({ heading, items, inline = false }) {
@@ -44,10 +45,7 @@ export default function Footer() {
     <footer className="footer">
       <div className="container footer__grid footer__grid--3">
         <div>
-          <div className="brand brand--light">
-            <span className="brand__mark" aria-hidden="true">PF</span>
-            <span className="brand__name">PropFinder</span>
-          </div>
+          <Link to="/" className="brand" aria-label="nookdoor home"><Logo light size={44} /></Link>
           <p className="footer__blurb">
             Property search with the evidence attached: nearby facilities, price vs comparable listings, RERA status and moderated reviews.
           </p>
@@ -79,7 +77,7 @@ export default function Footer() {
       <NearbyLinks />
 
       <div className="container footer__bottom">
-        <span>© {year} PropFinder.</span>
+        <span>© {year} nookdoor.</span>
         <span className="footer__legal">
           AI scores are estimates, not legal, financial or investment advice. Map data © OpenStreetMap contributors.
         </span>

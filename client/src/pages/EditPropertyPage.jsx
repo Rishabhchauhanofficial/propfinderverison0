@@ -68,7 +68,7 @@ export default function EditPropertyPage() {
   return (
     <div className="container page-narrow">
       <Helmet>
-        <title>Edit listing | PropFinder</title>
+        <title>Edit listing | nookdoor</title>
         <meta name="robots" content="noindex" />
       </Helmet>
 

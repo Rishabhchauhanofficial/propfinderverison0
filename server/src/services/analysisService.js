@@ -232,7 +232,7 @@ function documentationScore(p, rera) {
   add('Detailed description', (p.description?.length || 0) >= 200 ? 1 : 0.4, 0.1, `${p.description?.length || 0} characters`);
   add('Carpet area disclosed', p.carpetAreaSqft ? 1 : 0, 0.1, p.carpetAreaSqft ? `${p.carpetAreaSqft} sq ft` : 'Not given');
   add('Supporting documents uploaded', (p.documents?.length || 0) > 0 ? 1 : 0, 0.15, `${p.documents?.length || 0}`);
-  if (p.listingVerified) add('Listing checked by PropFinder', 1, 0.1, 'Yes');
+  if (p.listingVerified) add('Listing checked by nookdoor', 1, 0.1, 'Yes');
 
   const wSum = items.reduce((a, i) => a + i.w, 0);
   const value = round((items.reduce((a, i) => a + i.ok * i.w, 0) / wSum) * 100);
@@ -326,7 +326,7 @@ function deterministicNarrative(p, { scores, overall, position, rental, rera, ne
   if (rera.status === 'mismatch') watchouts.push('Listing details differ from the official RERA record — see the RERA section.');
   if (rera.status === 'verified') pros.push('RERA registration verified against the official record (this does not confirm title).');
   if (!p.carpetAreaSqft && p.propertyType !== 'plot') watchouts.push('Carpet area is not disclosed; ask for it in writing — built-up area includes walls and shafts.');
-  if (p.isDemo) watchouts.push('This is a demo listing created for illustration; it is not a real property for sale.');
+  if (p.isDemo && process.env.SHOW_DEMO_LABELS === 'on') watchouts.push('This is a demo listing created for illustration; it is not a real property for sale.');
   if (nearby?.status && !['ok', 'empty'].includes(nearby.status)) watchouts.push('Nearby-facility data was unavailable, so location scores are missing.');
 
   const summary =
@@ -451,7 +451,7 @@ export async function buildReport(propertyDoc, { refresh = false } = {}) {
     limitations.push('Distances are straight-line unless a road distance is shown; actual travel can be much longer.');
     limitations.push(`Facility data comes from ${ev.nearby.attribution?.text || ev.nearby.provider} and may miss recently opened or unmapped places.`);
   }
-  limitations.push('Price comparisons use asking prices of active listings on PropFinder, not registered sale prices.');
+  limitations.push('Price comparisons use asking prices of active listings on nookdoor, not registered sale prices.');
   if (ev.comps.demoCount) limitations.push(`${ev.comps.demoCount} of ${ev.comps.n} comparables are demo listings, so the benchmark is illustrative only.`);
   limitations.push('No historical price-trend data source is configured, so appreciation is not estimated.');
   limitations.push('School quality, safety and pollution are not scored: no reliable, licensed data source is configured for them.');

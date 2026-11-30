@@ -18,12 +18,12 @@ export default function ChatWidget() {
 
   return (
     <>
-      <div className={`chat-widget${open ? ' is-open' : ''}`} role="dialog" aria-label="PropFinder assistant" aria-hidden={!open}>
+      <div className={`chat-widget${open ? ' is-open' : ''}`} role="dialog" aria-label="nookdoor assistant" aria-hidden={!open}>
         {open && (
           <>
             <header className="chat-widget__head">
               <span className="chat-widget__title">
-                <span className="chat-widget__dot" aria-hidden="true" /> PropFinder Assistant
+                <span className="chat-widget__dot" aria-hidden="true" /> nookdoor Assistant
               </span>
               <button type="button" className="chat-widget__close" aria-label="Close assistant" onClick={() => setOpen(false)}>
                 ×
